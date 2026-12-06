@@ -326,6 +326,7 @@ textarea.input{min-height:120px;resize:vertical;line-height:1.6}
     </div>
 
     <div class="content">
+    <div class="alert purple" id="demo-note" style="display:none"><span>ⓘ</span><span>Demo data: the results shown here are hardcoded samples that only show how the tool works. Every brand, domain and organisation in them is fictional. Sample evidence is loaded only in the demo account; a real account shows the triage files you import.</span></div>
 
 <!-- DASHBOARD -->
 <div class="view active" id="view-dashboard">
@@ -801,6 +802,7 @@ function initAppForUser() {
   avatar.textContent = u[0].toUpperCase();
   avatar.className = 'user-avatar' + (SESSION.isDemo ? ' demo' : '');
   document.getElementById('demo-badge').style.display = SESSION.isDemo ? 'inline-flex' : 'none';
+  document.getElementById('demo-note').style.display = SESSION.isDemo ? 'flex' : 'none';
   var dz = document.getElementById('dropzone');
   if (SESSION.isDemo) {
     dz.classList.add('locked');

@@ -32,7 +32,7 @@ BANNER = f"""
 ╔═══════════════════════════════════════════════════════════╗
 ║  LLM-DFIR Triage Tool v{VERSION}                                ║
 ║  Forensic collection for LLM-era artifacts                ║
-║  Ali AlEnezi (@SiteQ8) — NBK Group                        ║
+║  Ali AlEnezi (@SiteQ8)                                    ║
 ╚═══════════════════════════════════════════════════════════╝
 """
 
