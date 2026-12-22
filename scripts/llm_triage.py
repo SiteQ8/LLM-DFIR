@@ -10,7 +10,8 @@ For each file it writes the path, the size, the times and the SHA-256, and it se
 for keys, addresses of model services, signs of prompt injection and sensitive data. It copies no
 file: preserve the originals before you run it on a machine that matters.
 
-Output: timeline.json, evidence_inventory.csv, iocs.json and report.html
+Output: timeline.json, evidence_inventory.csv, iocs.json when something was found inside the files,
+and report.html
 
 Usage:
   python3 llm_triage.py [--output ./evidence] [--no-content] [--list-artifacts]
@@ -492,7 +493,7 @@ def collect_artifacts(output_dir, scan_content=True):
     print(f"    IOCs detected: {len(iocs)}")
     
     # Save outputs
-    save_outputs(output_dir, timeline, inventory, iocs, os_type)
+    save_outputs(output_dir, timeline, inventory, iocs, os_type, scan_content)
     
     return {"timeline": timeline, "inventory": inventory, "iocs": iocs}
 
@@ -544,7 +545,9 @@ def process_file(filepath, artifact_id, artifact, timeline, inventory, findings,
                 for item in items:
                     print(f"      [!] {item['type']} found ({item['count']}x)")
 
-def save_outputs(output_dir, timeline, inventory, iocs, os_type):
+def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True):
+    written = ["timeline.json"]
+    
     # JSON timeline
     timeline_sorted = sorted(timeline, key=lambda x: x["timestamp"], reverse=True)
     with open(f"{output_dir}/timeline.json", "w", encoding="utf-8") as f:
@@ -562,6 +565,7 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type):
     
     # Evidence inventory CSV
     if inventory:
+        written.append("evidence_inventory.csv")
         with open(f"{output_dir}/evidence_inventory.csv", "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=["artifact_id", "tool", "category", "path", "size_bytes", "modified", "accessed", "sha256", "evidence_value"])
             writer.writeheader()
@@ -570,6 +574,7 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type):
     
     # IOCs JSON
     if iocs:
+        written.append("iocs.json")
         with open(f"{output_dir}/iocs.json", "w", encoding="utf-8") as f:
             json.dump({
                 "scan_time": datetime.now().isoformat(),
@@ -578,13 +583,12 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type):
             }, f, indent=2)
     
     # HTML report
-    generate_html_report(output_dir, timeline_sorted, inventory, iocs, os_type)
+    generate_html_report(output_dir, timeline_sorted, inventory, iocs, os_type, searched)
+    written.append("report.html")
     
     print(f"\n[+] Outputs saved:")
-    print(f"    {output_dir}/timeline.json")
-    print(f"    {output_dir}/evidence_inventory.csv")
-    print(f"    {output_dir}/iocs.json")
-    print(f"    {output_dir}/report.html")
+    for name in written:
+        print(f"    {output_dir}/{name}")
 
 REPORT_CSS = """
 :root{--paper:#f7f6fa;--card:#fdfdfe;--ink:#1b1530;--soft:#575070;--line:#d9d5e4;--indigo:#2a1e5c;--on:#f7f6fa;--alert:#a11d3f}
@@ -612,7 +616,7 @@ footer{padding:28px 0 48px;color:var(--soft);font-size:15px}
 @media print{tr{break-inside:avoid}}
 """
 
-def generate_html_report(output_dir, timeline, inventory, iocs, os_type):
+def generate_html_report(output_dir, timeline, inventory, iocs, os_type, searched=True):
     """The report. Paths and names come from the machine under investigation, so all of them are escaped."""
     counts = {}
     for entry in inventory:
@@ -625,6 +629,7 @@ def generate_html_report(output_dir, timeline, inventory, iocs, os_type):
                  for i in iocs for kind in i["findings"].values() if isinstance(kind, list) for f in kind)
     recent = rows([("when", e["timestamp"][:19].replace("T", " ")), ("", e["tool"]), ("path", e["path"])] for e in timeline[:50])
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
+    nothing = "Nothing found in the files that were searched." if searched else "The contents were not searched."
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -633,7 +638,7 @@ def generate_html_report(output_dir, timeline, inventory, iocs, os_type):
 <header><div class="wrap"><h1>Triage report</h1><p>{escape(platform.node())}, user {escape(getpass.getuser())}, {escape(os_type)}, {when}</p></div></header>
 <main class="wrap">
 <dl class="sum"><div><dt>Files found</dt><dd>{len(inventory)}</dd></div><div><dt>Files with a finding</dt><dd>{len(iocs)}</dd></div><div><dt>Categories</dt><dd>{len(counts)}</dd></div></dl>
-<section><h2>Findings</h2>{f'<table><thead><tr><th>What was found</th><th>Times</th><th>Tool</th><th>File</th></tr></thead><tbody>{found}</tbody></table>' if found else '<p>Nothing found in the files that were searched.</p>'}</section>
+<section><h2>Findings</h2>{f'<table><thead><tr><th>What was found</th><th>Times</th><th>Tool</th><th>File</th></tr></thead><tbody>{found}</tbody></table>' if found else f'<p>{nothing}</p>'}</section>
 <section><h2>The 50 most recent changes</h2><table><thead><tr><th>Changed</th><th>Tool</th><th>File</th></tr></thead><tbody>{recent}</tbody></table></section>
 <section><h2>Files by category</h2><table><thead><tr><th>Category</th><th>Files</th></tr></thead><tbody>{by_cat}</tbody></table></section>
 </main>
@@ -647,7 +652,7 @@ def generate_html_report(output_dir, timeline, inventory, iocs, os_type):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Finds the files that tools built on language models leave on this machine")
     parser.add_argument("--output", default=f"./triage_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-                       help="Folder for the four output files")
+                       help="Folder for the output files")
     parser.add_argument("--no-content", action="store_true", help="Do not search the contents, only list and hash the files")
     parser.add_argument("--list-artifacts", action="store_true", help="List the 15 places it looks in, and stop")
     args = parser.parse_args()

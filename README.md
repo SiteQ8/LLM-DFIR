@@ -31,11 +31,11 @@ python3 scripts/llm_triage.py --output ./evidence
 | `--no-content` | Do not search the contents, only list and hash the files |
 | `--list-artifacts` | List the 15 places it looks in, and stop |
 
-It writes four files:
+It writes these files:
 
 - `timeline.json`, each file by the time it last changed
 - `evidence_inventory.csv`, each file with its size, times and SHA-256
-- `iocs.json`, what was found inside the files
+- `iocs.json`, what was found inside the files. It is left out when nothing was
 - `report.html`, the same on one page for a reader
 
 ## Read
@@ -85,6 +85,10 @@ The full paths, and how to read what is in them, are in [taxonomy/ARTIFACTS.md](
 1. [Instructions hidden in what the model reads](playbooks/01-prompt-injection.md)
 2. [Sensitive data sent to an outside model](playbooks/02-data-leakage.md)
 3. [A poisoned package or server](playbooks/03-supply-chain.md)
+
+## Work on it
+
+`python3 -m unittest discover tests` runs the script in home folders made up for the tests.
 
 <!-- about -->
 ## The author and the book
