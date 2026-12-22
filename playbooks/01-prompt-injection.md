@@ -1,6 +1,6 @@
 # Instructions hidden in what the model reads
 
-A model cannot tell the text it was asked to read from the instructions it was given, so whoever controls the text can give it orders.
+A model cannot reliably tell the text it was asked to read from the instructions it was given, so whoever controls the text may be able to give it orders.
 
 - **Direct**: the user types the orders, to pass a limit or to see the system prompt.
 - **Indirect**: the orders are planted in a page, a PDF, a message or a comment that an agent will read later. The user is a victim here, not the attacker.

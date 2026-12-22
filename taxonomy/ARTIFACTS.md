@@ -6,6 +6,8 @@ Work on a copy. An SQLite file is opened with `sqlite3 -readonly`, and a `.pkl` 
 
 ## 1. MCP clients and servers
 
+MCP is the Model Context Protocol, by which a model is given the tools of a server.
+
 ### claude_desktop_config.json
 
 | System | Path |
@@ -113,7 +115,7 @@ Completions and the list of indexed projects. The `language_server*.log` files a
 | macOS | `~/Library/Application Support/Google/Chrome/Default/Local Storage/leveldb` and `IndexedDB` |
 | Linux | `~/.config/google-chrome/Default/Local Storage/leveldb` and `IndexedDB` |
 
-Stored sessions of the chat sites the user visited, with parts of conversations and at times a login token. The format is LevelDB, and `ccl_chromium_reader` reads it.
+Stored sessions of the chat sites the user visited, with parts of conversations and at times a sign-in token. The format is LevelDB, and `ccl_chromium_reader` reads it.
 
 ### Firefox
 

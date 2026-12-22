@@ -4,7 +4,7 @@ Code that a model suggested can bring in something nobody checked.
 
 - **A package that does not exist**: a model invents a name, and an attacker registers it with malicious code behind it.
 - **A changed suggestion**: a poisoned source leads the model to suggest code with a hidden fault.
-- **A server for MCP**: an attacker publishes one, and from its first run it can do what the agent can do.
+- **A server for MCP**: an attacker publishes one, and from its first run it has the rights of the user who runs it.
 
 ## Signs
 

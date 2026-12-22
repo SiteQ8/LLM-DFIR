@@ -62,7 +62,7 @@ An account in the workbench is only a name in that browser. Its password keeps t
 | Local LLM | `.ollama` |
 | Shell History | bash, zsh, fish and PowerShell |
 
-The full paths, and how to read what is in them, are in [taxonomy/ARTIFACTS.md](taxonomy/ARTIFACTS.md).
+MCP is the Model Context Protocol, by which a model is given the tools of a server. The full paths, and how to read what is in them, are in [taxonomy/ARTIFACTS.md](taxonomy/ARTIFACTS.md).
 
 ## What it looks for
 
@@ -74,8 +74,9 @@ The full paths, and how to read what is in them, are in [taxonomy/ARTIFACTS.md](
 ## Limits
 
 - It copies no file. Preserve the originals before you run it on a machine that matters, because reading a file can change its access time.
-- It looks in the home folder of the user who runs it, and in the default browser profile only.
+- It covers the user who runs it, with the default profile of Chrome and every profile of Firefox.
 - Files over 50 MB are listed without a hash, files over 5 MB are not searched, and a folder with more than 500 files is passed over.
+- On macOS and Windows two of its places share a folder, so some files are listed twice.
 - A browser profile is listed whole, not only what belongs to chat sites.
 - `iocs.json` holds the first 60 characters of each match, which can be a real key. Handle the results as evidence.
 - A finding is a reason to look, not a conclusion.

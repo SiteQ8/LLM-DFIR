@@ -28,10 +28,10 @@ from pathlib import Path
 VERSION = "1.0"
 BANNER = f"LLM-DFIR triage {VERSION}\nFor authorised incident response only. The output can hold keys and personal data, so keep it as evidence.\n"
 
-# ═══ ARTIFACT TAXONOMY ═══
+# Where it looks. The same places are described in taxonomy/ARTIFACTS.md
 
 ARTIFACT_LOCATIONS = {
-    # ═══ IDE PLUGIN TELEMETRY ═══
+    # assistants in an editor
     "github_copilot": {
         "category": "IDE Plugin",
         "tool": "github.copilot",
@@ -121,7 +121,7 @@ ARTIFACT_LOCATIONS = {
         "evidence_value": "Completions and the list of indexed projects"
     },
 
-    # ═══ MCP SERVER ARTIFACTS ═══
+    # MCP clients and the logs of their servers
     "mcp_servers": {
         "category": "MCP",
         "tool": "MCP client",
@@ -146,7 +146,7 @@ ARTIFACT_LOCATIONS = {
         "evidence_value": "The servers an agent could use, what each could reach and what it was asked to do"
     },
 
-    # ═══ BROWSER AI ASSISTANTS ═══
+    # browsers
     "browser_ai_chrome": {
         "category": "Browser AI",
         "tool": "Chrome profile",
@@ -188,7 +188,7 @@ ARTIFACT_LOCATIONS = {
         "evidence_value": "Stored conversations of chat sites, and the installed extensions"
     },
 
-    # ═══ API CLIENT ARTIFACTS ═══
+    # API clients
     "openai_cli": {
         "category": "API Client",
         "tool": ".openai",
@@ -229,7 +229,7 @@ ARTIFACT_LOCATIONS = {
         "evidence_value": "Keys, and at times stored requests and answers"
     },
 
-    # ═══ VECTOR DATABASES ═══
+    # vector databases, and the cache of models
     "chromadb": {
         "category": "Vector DB",
         "tool": ".chroma",
@@ -286,7 +286,7 @@ ARTIFACT_LOCATIONS = {
         "evidence_value": "The models downloaded to this machine, and at times an access token"
     },
 
-    # ═══ AGENT FRAMEWORKS ═══
+    # agent frameworks and local models
     "langchain": {
         "category": "Agent Framework",
         "tool": "langchain",
@@ -324,7 +324,7 @@ ARTIFACT_LOCATIONS = {
         "evidence_value": "What was typed to a local model, and the models on this machine"
     },
 
-    # ═══ SHELL HISTORY ═══
+    # the shell
     "shell_history": {
         "category": "Shell History",
         "tool": "Shell history",
@@ -347,7 +347,7 @@ ARTIFACT_LOCATIONS = {
     },
 }
 
-# ═══ DETECTION PATTERNS ═══
+# What it searches the contents for
 
 LLM_PATTERNS = {
     "api_keys": [
@@ -382,7 +382,8 @@ LLM_PATTERNS = {
     ]
 }
 
-# ═══ COLLECTION ENGINE ═══
+# How the systems are written for a reader
+SYSTEMS = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
 
 def get_os():
     s = platform.system().lower()
@@ -422,7 +423,7 @@ def hash_file(filepath):
         return None
 
 def scan_content_for_iocs(filepath, max_size=5*1024*1024):
-    """Scan file content for LLM-related IOCs"""
+    """Searches the contents of one file with the patterns above."""
     try:
         if os.path.getsize(filepath) > max_size:
             return {"skipped": "file too large"}
@@ -444,7 +445,7 @@ def scan_content_for_iocs(filepath, max_size=5*1024*1024):
                         "sample": matches[0][:60]
                     })
         
-        # Filter empty
+        # leave out the kinds with nothing in them
         findings = {k: v for k, v in findings.items() if v}
         return findings if findings else None
     except Exception as e:
@@ -452,9 +453,9 @@ def scan_content_for_iocs(filepath, max_size=5*1024*1024):
 
 def collect_artifacts(output_dir, scan_content=True):
     os_type = get_os()
-    print(f"\n[+] Detected OS: {os_type}")
+    print(f"\n[+] System: {SYSTEMS[os_type]}")
     print(f"[+] User: {getpass.getuser()}")
-    print(f"[+] Hostname: {platform.node()}")
+    print(f"[+] Host: {platform.node()}")
     print(f"[+] Output: {output_dir}\n")
     
     os.makedirs(output_dir, exist_ok=True)
@@ -464,21 +465,20 @@ def collect_artifacts(output_dir, scan_content=True):
     findings = []
     iocs = []
     
-    print(f"[+] Scanning {len(ARTIFACT_LOCATIONS)} artifact categories...\n")
+    print(f"[+] Looking in {len(ARTIFACT_LOCATIONS)} places...\n")
     
     for artifact_id, artifact in ARTIFACT_LOCATIONS.items():
         paths = artifact.get(os_type, [])
         for path_pattern in paths:
             expanded = expand_path(path_pattern, os_type)
             
-            # Use glob for wildcards
+            # a star in the path stands for any name
             matches = glob.glob(expanded) if "*" in expanded else ([expanded] if os.path.exists(expanded) else [])
             
             for match in matches:
                 if os.path.isdir(match):
-                    # Walk directory
                     for root, dirs, files in os.walk(match):
-                        # Skip massive dirs
+                        # a folder with this many files is passed over
                         if len(files) > 500:
                             continue
                         for fname in files:
@@ -487,12 +487,11 @@ def collect_artifacts(output_dir, scan_content=True):
                 else:
                     process_file(match, artifact_id, artifact, timeline, inventory, findings, iocs, scan_content)
     
-    print(f"\n[+] Collection complete:")
-    print(f"    Files found: {len(inventory)}")
-    print(f"    Timeline entries: {len(timeline)}")
-    print(f"    IOCs detected: {len(iocs)}")
+    print(f"\n[+] What was found:")
+    print(f"    Files: {len(inventory)}")
+    print(f"    Events in the timeline: {len(timeline)}")
+    print(f"    Files with a finding: {len(iocs)}")
     
-    # Save outputs
     save_outputs(output_dir, timeline, inventory, iocs, os_type, scan_content)
     
     return {"timeline": timeline, "inventory": inventory, "iocs": iocs}
@@ -516,7 +515,7 @@ def process_file(filepath, artifact_id, artifact, timeline, inventory, findings,
         "evidence_value": artifact["evidence_value"]
     }
     
-    # Hash small files only (under 50MB)
+    # files of 50 MB and more are listed without a hash
     if meta["size_bytes"] < 50*1024*1024:
         entry["sha256"] = hash_file(filepath)
     
@@ -532,7 +531,7 @@ def process_file(filepath, artifact_id, artifact, timeline, inventory, findings,
     
     print(f"  [{artifact['category']:15s}] {filepath}")
     
-    # Scan content for IOCs
+    # files of 5 MB and more are not searched
     if scan_content and meta["size_bytes"] < 5*1024*1024:
         ioc_findings = scan_content_for_iocs(filepath)
         if ioc_findings and not ioc_findings.get("error"):
@@ -543,12 +542,11 @@ def process_file(filepath, artifact_id, artifact, timeline, inventory, findings,
             })
             for cat, items in ioc_findings.items():
                 for item in items:
-                    print(f"      [!] {item['type']} found ({item['count']}x)")
+                    print(f"      [!] {item['type']}, " + ("once" if item["count"] == 1 else f"{item['count']} times"))
 
 def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True):
     written = ["timeline.json"]
     
-    # JSON timeline
     timeline_sorted = sorted(timeline, key=lambda x: x["timestamp"], reverse=True)
     with open(f"{output_dir}/timeline.json", "w", encoding="utf-8") as f:
         json.dump({
@@ -563,7 +561,6 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True):
             "timeline": timeline_sorted
         }, f, indent=2, default=str)
     
-    # Evidence inventory CSV
     if inventory:
         written.append("evidence_inventory.csv")
         with open(f"{output_dir}/evidence_inventory.csv", "w", newline="", encoding="utf-8") as f:
@@ -572,7 +569,6 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True):
             for entry in inventory:
                 writer.writerow({k: entry.get(k, "") for k in writer.fieldnames})
     
-    # IOCs JSON
     if iocs:
         written.append("iocs.json")
         with open(f"{output_dir}/iocs.json", "w", encoding="utf-8") as f:
@@ -582,7 +578,6 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True):
                 "findings": iocs
             }, f, indent=2)
     
-    # HTML report
     generate_html_report(output_dir, timeline_sorted, inventory, iocs, os_type, searched)
     written.append("report.html")
     
@@ -612,7 +607,16 @@ td{overflow-wrap:anywhere}
 .path,.when{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
 .when{white-space:nowrap}
 .alert{color:var(--alert);font-weight:600}
-footer{padding:28px 0 48px;color:var(--soft);font-size:15px}
+footer{color:var(--soft);font-size:15px}
+footer.wrap{padding-block:28px 48px}
+@media (max-width:700px){
+thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+table,tbody,tr,td{display:block}
+tr{padding:12px 0;border-top:1px solid var(--line)}
+td{padding:1px 0;border:0}
+td[data-l]::before{content:attr(data-l) ": ";color:var(--soft)}
+.sum{gap:16px 40px}
+}
 @media print{tr{break-inside:avoid}}
 """
 
@@ -623,31 +627,32 @@ def generate_html_report(output_dir, timeline, inventory, iocs, os_type, searche
         cat = entry.get("category", "Unknown")
         counts[cat] = counts.get(cat, 0) + 1
     def rows(items):
-        return "".join("<tr>" + "".join(f'<td class="{c}">{escape(str(v))}</td>' for c, v in item) + "</tr>" for item in items)
-    by_cat = rows([("", c), ("", n)] for c, n in sorted(counts.items(), key=lambda x: -x[1]))
-    found = rows([("alert", f["type"]), ("", f["count"]), ("", i["tool"]), ("path", i["path"])]
+        return "".join("<tr>" + "".join(f'<td{a}>{escape(str(v))}</td>' for a, v in item) + "</tr>" for item in items)
+    by_cat = rows([("", c), (' data-l="Files"', n)] for c, n in sorted(counts.items(), key=lambda x: -x[1]))
+    found = rows([(' class="alert"', f["type"]), (' data-l="Times"', f["count"]), ("", i["tool"]), (' class="path"', i["path"])]
                  for i in iocs for kind in i["findings"].values() if isinstance(kind, list) for f in kind)
-    recent = rows([("when", e["timestamp"][:19].replace("T", " ")), ("", e["tool"]), ("path", e["path"])] for e in timeline[:50])
+    recent = rows([(' class="when"', e["timestamp"][:19].replace("T", " ")), ("", e["tool"]), (' class="path"', e["path"])] for e in timeline[:50])
+    changes = "The 50 most recent changes" if len(timeline) > 50 else "When each file last changed"
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
-    nothing = "Nothing found in the files that were searched." if searched else "The contents were not searched."
+    nothing = "No file was found in the places it looks in." if not inventory else "Nothing found in the files that were searched." if searched else "The contents were not searched."
+    lists = f"""<section><h2>{changes}</h2><table><thead><tr><th>Changed</th><th>Tool</th><th>File</th></tr></thead><tbody>{recent}</tbody></table></section>
+<section><h2>Files by category</h2><table><thead><tr><th>Category</th><th>Files</th></tr></thead><tbody>{by_cat}</tbody></table></section>""" if inventory else ""
+    full = " The full list is in evidence_inventory.csv." if inventory else ""
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>LLM-DFIR triage of {escape(platform.node())}</title><style>{REPORT_CSS}</style></head>
 <body>
-<header><div class="wrap"><h1>Triage report</h1><p>{escape(platform.node())}, user {escape(getpass.getuser())}, {escape(os_type)}, {when}</p></div></header>
+<header><div class="wrap"><h1>Triage report</h1><p>{escape(platform.node())}, user {escape(getpass.getuser())}, {SYSTEMS[os_type]}, {when}</p></div></header>
 <main class="wrap">
 <dl class="sum"><div><dt>Files found</dt><dd>{len(inventory)}</dd></div><div><dt>Files with a finding</dt><dd>{len(iocs)}</dd></div><div><dt>Categories</dt><dd>{len(counts)}</dd></div></dl>
 <section><h2>Findings</h2>{f'<table><thead><tr><th>What was found</th><th>Times</th><th>Tool</th><th>File</th></tr></thead><tbody>{found}</tbody></table>' if found else f'<p>{nothing}</p>'}</section>
-<section><h2>The 50 most recent changes</h2><table><thead><tr><th>Changed</th><th>Tool</th><th>File</th></tr></thead><tbody>{recent}</tbody></table></section>
-<section><h2>Files by category</h2><table><thead><tr><th>Category</th><th>Files</th></tr></thead><tbody>{by_cat}</tbody></table></section>
+{lists}
 </main>
-<footer class="wrap"><p>LLM-DFIR {VERSION}. A finding is a reason to look, not a conclusion. The full list is in evidence_inventory.csv.</p></footer>
+<footer class="wrap"><p>LLM-DFIR {VERSION}. A finding is a reason to look, not a conclusion.{full}</p></footer>
 </body></html>"""
     with open(f"{output_dir}/report.html", "w", encoding="utf-8") as f:
         f.write(page)
-
-# ═══ MAIN ═══
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Finds the files that tools built on language models leave on this machine")
@@ -672,8 +677,9 @@ if __name__ == "__main__":
     
     try:
         results = collect_artifacts(args.output, scan_content=not args.no_content)
-        print(f"\n[+] Done. {len(results['inventory'])} files listed.")
-        print(f"[+] Open {args.output}/report.html in a browser to review.")
+        n = len(results["inventory"])
+        print(f"\n[+] Done. {n} {'file' if n == 1 else 'files'} listed.")
+        print(f"[+] Open {args.output}/report.html in a browser to read it.")
     except KeyboardInterrupt:
         print("\n[!] Interrupted by user")
         sys.exit(1)

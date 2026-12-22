@@ -40,6 +40,12 @@ class Outputs(unittest.TestCase):
         self.assertIn("Nothing found in the files that were searched.", self.triage("ls\n")[2])
         self.assertIn("The contents were not searched.", self.triage("export TOKEN=x\n", "--no-content")[2])
 
+    def test_an_empty_home_names_no_inventory(self):
+        _, written, report = self.triage(None)
+        self.assertNotIn("evidence_inventory.csv", written)
+        self.assertNotIn("evidence_inventory.csv", report)
+        self.assertIn("No file was found in the places it looks in.", report)
+
 
 if __name__ == "__main__":
     unittest.main()

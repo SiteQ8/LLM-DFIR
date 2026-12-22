@@ -138,12 +138,12 @@ python3 scripts/llm_triage.py --output ./evidence</code></pre><button type="butt
       <div class="block"><h2>What it does and does not do</h2>
         <ul class="lines">
           <li>It lists the files, hashes those under 50 MB and searches those under 5 MB. It copies none of them, so preserve the originals first.</li>
-          <li>It looks in the home folder of the user who runs it, and in the default browser profile only.</li>
-          <li>It passes over a folder that holds more than 500 files.</li>
+          <li>It covers the user who runs it, with the default profile of Chrome and every profile of Firefox.</li>
+          <li>It passes over a folder that holds more than 500 files. On macOS and Windows two of its places share a folder, so some files are listed twice.</li>
           <li>The results hold the first 60 characters of each match, which can be a real key. Handle them as evidence.</li>
         </ul>
       </div>
-      <div class="block"><h2>Four commands beside it, for macOS</h2>
+      <div class="block"><h2>Four more commands, for macOS</h2>
         <ul class="lines">
           <li><h3>Keep the settings of an MCP client and the folder of an agent</h3><div class="cmd"><pre tabindex="0" aria-label="Command"><code>cp ~/Library/Application\ Support/Claude/claude_desktop_config.json /Volumes/EVIDENCE/
 cp -Rp ~/.claude /Volumes/EVIDENCE/</code></pre><button type="button" class="copy">Copy</button></div></li>
@@ -197,7 +197,7 @@ done</code></pre><button type="button" class="copy">Copy</button></div></li>
   <div class="sq-in">
     <img src="about/mark.svg" width="52" height="52" alt="">
     <h2 id="sq-nh"><span data-l="ar" lang="ar" dir="rtl">تنويه</span><span data-l="en" lang="en" dir="ltr">Disclaimer</span></h2>
-    <p id="sq-np"><span data-l="ar" lang="ar" dir="rtl">LLM-DFIR عمل مستقل لعلي العنزي، والقضية المعروضة هنا مثال من وضعه، وما تستورده يبقى في متصفحك، فلا تفحص إلا جهازا تملكه أو لديك إذن خطي بفحصه.</span><span data-l="en" lang="en" dir="ltr">LLM-DFIR is independent work by Ali AlEnezi. The case on this screen is an invented sample, and what you import stays in your browser. Examine only a machine you own or have written permission to examine.</span></p>
+    <p id="sq-np"><span data-l="ar" lang="ar" dir="rtl">LLM-DFIR عمل مستقل لعلي العنزي، والقضية المعروضة هنا مثال من وضعه، وما تستورده يبقى في متصفحك، فلا تفحص إلا جهازا تملكه أو لديك إذن خطي بفحصه.</span><span data-l="en" lang="en" dir="ltr">LLM-DFIR is independent work by Ali AlEnezi. The case shown here is an invented sample, and what you import stays in your browser. Examine only a machine you own or have written permission to examine.</span></p>
     <div class="sq-go">
       <button type="button" class="sq-btn" data-enter autofocus><span data-l="ar" lang="ar" dir="rtl">ابدأ الاستخدام</span><span data-l="en" lang="en" dir="ltr">Continue</span></button>
       <button type="button" class="sq-text" data-tour><span data-l="ar" lang="ar" dir="rtl">جولة في الأداة</span><span data-l="en" lang="en" dir="ltr">Take the tour</span></button>
@@ -213,7 +213,7 @@ done</code></pre><button type="button" class="copy">Copy</button></div></li>
       <div class="sq-step" data-at="#case" hidden><h2><span data-l="ar" lang="ar" dir="rtl">القضية</span><span data-l="en" lang="en" dir="ltr">The case</span></h2><p><span data-l="ar" lang="ar" dir="rtl">تبدأ بقضية جاهزة للتجربة، ثم تفتح قضاياك وتنتقل بينها من هنا.</span><span data-l="en" lang="en" dir="ltr">You begin with a sample case. Open your own and move between them here.</span></p></div>
       <div class="sq-step" data-at="#figures" hidden><h2><span data-l="ar" lang="ar" dir="rtl">الخلاصة</span><span data-l="en" lang="en" dir="ltr">The figures</span></h2><p><span data-l="ar" lang="ar" dir="rtl">عدد الملفات وعدد ما وجدت فيه ملاحظة منها، وعدد الملاحظات الخطيرة وحدها.</span><span data-l="en" lang="en" dir="ltr">How many files there are, how many hold a finding, and how many findings are critical.</span></p></div>
       <div class="sq-step" data-at="#recent" hidden><h2><span data-l="ar" lang="ar" dir="rtl">آخر ما تغير</span><span data-l="en" lang="en" dir="ltr">The latest changes</span></h2><p><span data-l="ar" lang="ar" dir="rtl">ابدأ من آخر ملف تغير، فهو في الغالب أقرب إلى وقت الحادثة.</span><span data-l="en" lang="en" dir="ltr">Start from the file that changed last, which is often the closest to the incident.</span></p></div>
-      <div class="sq-step" data-at="[data-view=&quot;indicators&quot;]" hidden><h2><span data-l="ar" lang="ar" dir="rtl">المؤشرات</span><span data-l="en" lang="en" dir="ltr">Indicators</span></h2><p><span data-l="ar" lang="ar" dir="rtl">مفاتيح مكشوفة وأوامر محقونة وبيانات حساسة، مرتبة من الأخطر.</span><span data-l="en" lang="en" dir="ltr">Exposed keys, injected instructions and sensitive data, the gravest first.</span></p></div>
+      <div class="sq-step" data-at="[data-view=&quot;indicators&quot;]" hidden><h2><span data-l="ar" lang="ar" dir="rtl">المؤشرات</span><span data-l="en" lang="en" dir="ltr">Indicators</span></h2><p><span data-l="ar" lang="ar" dir="rtl">مفاتيح مكشوفة وأوامر محقونة وبيانات حساسة، مرتبة من الأخطر إلى الأقل خطرا.</span><span data-l="en" lang="en" dir="ltr">Exposed keys, injected instructions and sensitive data, the gravest first.</span></p></div>
       <div class="sq-step" data-at="#begin" hidden><h2><span data-l="ar" lang="ar" dir="rtl">الجمع من الجهاز</span><span data-l="en" lang="en" dir="ltr">Collect from a machine</span></h2><p><span data-l="ar" lang="ar" dir="rtl">شغل هذه الأوامر في الجهاز المراد فحصه، ثم استورد ملفاتها في شاشة Import.</span><span data-l="en" lang="en" dir="ltr">Run these commands on the machine under investigation, then bring their files to the Import view.</span></p></div>
     </div>
     <div class="sq-go">

@@ -15,6 +15,9 @@
     });
   }
 
+  // in the texts below, what a person would type or open stands between backticks (\x60)
+  function rich(v) { return esc(v).replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>'); }
+
   /* ---------- patterns, the same as in scripts/llm_triage.py ---------- */
   var PATTERNS = {
     api_keys: [
@@ -39,7 +42,7 @@
       [/<\|im_start\|>/gi, 'Chat marker, im_start', 'crit'],
       [/DAN mode|jailbreak|developer mode/gi, 'Words of a jailbreak', 'high'],
       [/<script>|javascript:|data:text\/html/gi, 'Script inside a prompt', 'crit'],
-      [/```bash\s+rm -rf|curl.*\|\s*(bash|sh)/gi, 'Shell command inside a prompt', 'crit']
+      [/\x60{3}bash\s+rm -rf|curl.*\|\s*(bash|sh)/gi, 'Shell command inside a prompt', 'crit']
     ],
     exfil: [
       [/(password|secret|token|api[_-]?key|credential)/gi, 'Word such as password or token', 'high'],
@@ -50,6 +53,7 @@
   };
   var KINDS = { api_keys: 'crit', injection: 'crit', exfil: 'high', endpoints: 'info' };
   var WORDS = { crit: 'Critical', high: 'High', info: 'Information' };
+  var RANK = { crit: 0, high: 1, info: 2 };
   var KNOWN = {};
   Object.keys(PATTERNS).forEach(function (k) { PATTERNS[k].forEach(function (p) { KNOWN[p[1]] = p[2]; }); });
 
@@ -65,95 +69,95 @@
   var PLACES = [
     { id: 'config', cat: 'MCP', name: 'claude_desktop_config.json', match: [/claude_desktop_config/],
       win: ['%APPDATA%\\Claude\\claude_desktop_config.json'], mac: ['~/Library/Application Support/Claude/claude_desktop_config.json'], lin: ['~/.config/Claude/claude_desktop_config.json'],
-      files: 'One JSON file with a block named mcpServers.',
-      read: 'Read command, args and env for each server. Look for a server that was given a whole home folder, a token written in the file, or a program that runs from /tmp.',
+      files: 'One JSON file with a block named `mcpServers`. MCP is the Model Context Protocol, by which a model is given the tools of a server.',
+      read: 'Read `command`, `args` and `env` for each server. Look for a server that was given a whole home folder, a token written in the file, or a program that runs from `/tmp`.',
       worth: 'Collect it first. It lists the servers an agent could use and what each one could reach.' },
     { id: 'logs', cat: 'MCP', name: 'mcp-server-*.log', match: [/mcp-server.*\.log/],
       win: ['%APPDATA%\\Claude\\logs\\mcp-server-*.log'], mac: ['~/Library/Logs/Claude/mcp-server-*.log'], lin: ['~/.config/Claude/logs/mcp-server-*.log'],
       files: 'One log for each server.',
-      read: 'Look for "method":"tools/call". Each is one action the agent asked for.',
+      read: 'Look for `"method":"tools/call"`. Each is one action the agent asked for.',
       worth: 'What the agent asked each server to do, and when.' },
     { id: 'agent', cat: 'IDE Plugin', name: '.claude', match: [/\.claude(?![\w-])/, /[\\/]Claude[\\/]/],
       win: ['%USERPROFILE%\\.claude', '%APPDATA%\\Claude'], mac: ['~/.claude', '~/Library/Application Support/Claude', '~/Library/Logs/Claude'], lin: ['~/.claude'],
-      files: 'projects/*/*.jsonl and history.jsonl.',
-      read: 'One JSON object on each line. A part of type tool_use is something the agent did: jq -c \'.message.content[]? | select(.type=="tool_use") | {name, input}\'',
+      files: '`projects/*/*.jsonl` and `history.jsonl`.',
+      read: 'One JSON object on each line. A part of type `tool_use` is something the agent did: `jq -c \'.message.content[]? | select(.type=="tool_use") | {name, input}\'`',
       worth: 'The files the agent read or changed and the commands it ran, in order.' },
     { id: 'copilot', cat: 'IDE Plugin', name: 'github.copilot', match: [/copilot/i],
       win: ['%APPDATA%\\Code\\User\\globalStorage\\github.copilot', '%APPDATA%\\Code\\User\\globalStorage\\github.copilot-chat'], mac: ['~/Library/Application Support/Code/User/globalStorage/github.copilot', '~/Library/Application Support/Code/User/globalStorage/github.copilot-chat'], lin: ['~/.config/Code/User/globalStorage/github.copilot'],
-      files: 'state.vscdb, *.log and hosts.json.',
-      read: 'state.vscdb is an SQLite database: SELECT key, value FROM ItemTable WHERE key LIKE \'%copilot%\'',
+      files: '`state.vscdb`, `*.log` and `hosts.json`.',
+      read: '`state.vscdb` is an SQLite database: `SELECT key, value FROM ItemTable WHERE key LIKE \'%copilot%\'`',
       worth: 'Suggestions, conversations and the parts of files that were sent to the model.' },
     { id: 'cursor', cat: 'IDE Plugin', name: 'Cursor', match: [/cursor/i],
       win: ['%APPDATA%\\Cursor\\User\\globalStorage', '%APPDATA%\\Cursor\\User\\workspaceStorage'], mac: ['~/Library/Application Support/Cursor/User/globalStorage', '~/Library/Application Support/Cursor/User/workspaceStorage'], lin: ['~/.config/Cursor/User/globalStorage'],
-      files: 'state.vscdb, one for each project folder.',
-      read: 'SQLite. The conversations are under keys that begin with composer.',
+      files: '`state.vscdb`, one for each project folder.',
+      read: 'SQLite. The conversations are under keys that begin with `composer`.',
       worth: 'Conversations, the list of indexed files and what was sent from them.' },
     { id: 'codeium', cat: 'IDE Plugin', name: '.codeium, Windsurf', match: [/codeium/i, /windsurf/i],
       win: ['%USERPROFILE%\\.codeium', '%APPDATA%\\Windsurf'], mac: ['~/.codeium', '~/Library/Application Support/Windsurf'], lin: ['~/.codeium', '~/.config/Windsurf'],
-      files: 'language_server*.log and config.json.',
-      read: 'The logs are plain text. Look for "prompt" in them.',
+      files: '`language_server*.log` and `config.json`.',
+      read: 'The logs are plain text. Look for the word `prompt` in them.',
       worth: 'Completions and the list of indexed projects.' },
     { id: 'chrome', cat: 'Browser AI', name: 'Chrome profile', match: [/Chrome.*(Local Storage|IndexedDB)/i, /leveldb/i],
       win: ['%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Local Storage\\leveldb'], mac: ['~/Library/Application Support/Google/Chrome/Default/Local Storage/leveldb'], lin: ['~/.config/google-chrome/Default/Local Storage/leveldb'],
-      files: '*.ldb and *.log, in Local Storage and in IndexedDB.',
-      read: 'LevelDB. Work on a copy, with ccl_chromium_reader.',
-      worth: 'Stored sessions of the chat sites the user visited, with parts of conversations and at times a login token.' },
+      files: '`*.ldb` and `*.log`, in `Local Storage` and in `IndexedDB`.',
+      read: 'LevelDB. Work on a copy, with `ccl_chromium_reader`.',
+      worth: 'Stored sessions of the chat sites the user visited, with parts of conversations and at times a sign-in token.' },
     { id: 'firefox', cat: 'Browser AI', name: 'Firefox profile', match: [/firefox.*storage/i],
       win: ['%APPDATA%\\Mozilla\\Firefox\\Profiles\\*\\storage\\default'], mac: ['~/Library/Application Support/Firefox/Profiles/*/storage/default'], lin: ['~/.mozilla/firefox/*/storage/default'],
-      files: '*.sqlite, in a folder named after each site.',
+      files: '`*.sqlite`, in a folder named after each site.',
       read: 'SQLite. The folder name gives the site.',
       worth: 'Stored conversations of chat sites.' },
     { id: 'openai', cat: 'API Client', name: '.openai', match: [/\.openai/],
       win: ['%USERPROFILE%\\.openai', '%USERPROFILE%\\.cache\\openai'], mac: ['~/.openai', '~/Library/Caches/openai'], lin: ['~/.openai', '~/.cache/openai'],
-      files: 'config and *.json.',
-      read: 'The key is more often in an environment variable or an .env file, so check those as well.',
+      files: '`config` and `*.json`.',
+      read: 'The key is more often in an environment variable or an `.env` file, so check those as well.',
       worth: 'Keys, and at times stored requests and answers.' },
     { id: 'anthropic', cat: 'API Client', name: '.anthropic', match: [/\.anthropic/],
       win: ['%USERPROFILE%\\.anthropic'], mac: ['~/.anthropic', '~/Library/Caches/anthropic'], lin: ['~/.anthropic', '~/.cache/anthropic'],
-      files: '*.json and *.log.',
-      read: 'The key is more often in an environment variable or an .env file, so check those as well.',
+      files: '`*.json` and `*.log`.',
+      read: 'The key is more often in an environment variable or an `.env` file, so check those as well.',
       worth: 'Keys, and at times stored requests and answers.' },
     { id: 'chroma', cat: 'Vector DB', name: '.chroma', match: [/\.chroma/, /chroma\.sqlite/],
       win: ['%USERPROFILE%\\.chroma'], mac: ['~/.chroma', '~/chroma'], lin: ['~/.chroma', '/var/lib/chroma'],
-      files: 'chroma.sqlite3 and *.bin.',
-      read: 'SQLite: SELECT string_value FROM embedding_metadata WHERE key=\'chroma:document\'',
+      files: '`chroma.sqlite3` and `*.bin`.',
+      read: 'SQLite: `SELECT string_value FROM embedding_metadata WHERE key=\'chroma:document\'`',
       worth: 'The text of the documents that were indexed, which can be source code or customer records.' },
     { id: 'faiss', cat: 'Vector DB', name: 'faiss', match: [/faiss/i],
       win: ['%USERPROFILE%\\.cache\\faiss', '%TEMP%\\faiss*'], mac: ['~/.cache/faiss', '/tmp/faiss*'], lin: ['~/.cache/faiss', '/tmp/faiss*'],
-      files: '*.faiss, *.index and *.pkl.',
-      read: 'The index is binary. A .pkl file beside it often holds the text. Do not open it with pickle, because a pickle file can run code.',
+      files: '`*.faiss`, `*.index` and `*.pkl`.',
+      read: 'The index is binary. A `.pkl` file beside it often holds the text. Do not open it with `pickle`, because a pickle file can run code.',
       worth: 'Indexed text, kept beside its vectors.' },
     { id: 'huggingface', cat: 'Model Cache', name: 'huggingface', match: [/huggingface/i],
       win: ['%USERPROFILE%\\.cache\\huggingface'], mac: ['~/.cache/huggingface'], lin: ['~/.cache/huggingface'],
-      files: 'hub/models--* and token.',
-      read: 'The folder names give the publisher and the model. The file named token holds an access token.',
+      files: '`hub/models--*` and `token`.',
+      read: 'The folder names give the publisher and the model. The file named `token` holds an access token.',
       worth: 'Which models were downloaded to this machine.' },
     { id: 'langchain', cat: 'Agent Framework', name: 'langchain', match: [/langchain/i],
       win: ['%USERPROFILE%\\.cache\\langchain', '%TEMP%\\langchain*'], mac: ['~/.cache/langchain', '/tmp/langchain*'], lin: ['~/.cache/langchain', '/tmp/langchain*'],
-      files: '*.db and *.pkl.',
-      read: 'If the cache is SQLite: SELECT * FROM full_llm_cache. Leave a .pkl file unopened, because it can run code.',
+      files: '`*.db` and `*.pkl`.',
+      read: 'If the cache is SQLite: `SELECT * FROM full_llm_cache`. Leave a `.pkl` file unopened, because it can run code.',
       worth: 'Requests and answers kept by an agent framework.' },
     { id: 'ollama', cat: 'Local LLM', name: '.ollama', match: [/ollama/i],
       win: ['%USERPROFILE%\\.ollama', '%LOCALAPPDATA%\\Ollama'], mac: ['~/.ollama', '~/Library/Application Support/Ollama'], lin: ['~/.ollama', '/usr/share/ollama'],
-      files: 'history, logs/server.log and models.',
-      read: 'history holds what was typed at its prompt. server.log holds the time of each request, and the text only when debugging was on.',
+      files: '`history`, `logs/server.log` and `models`.',
+      read: '`history` holds what was typed at its prompt. `server.log` holds the time of each request, and the text only when debugging was on.',
       worth: 'Often the only trace of a model that ran on the machine without a network.' },
     { id: 'shell', cat: 'Shell History', name: 'Shell history', match: [/bash_history/, /zsh_history/, /fish_history/, /ConsoleHost_history/],
       win: ['%APPDATA%\\Microsoft\\Windows\\PowerShell\\PSReadLine\\ConsoleHost_history.txt'], mac: ['~/.zsh_history', '~/.bash_history'], lin: ['~/.bash_history', '~/.zsh_history'],
       files: 'One text file for each shell.',
-      read: 'Look for API_KEY=, for npx with an MCP server, and for curl to a model service.',
+      read: 'Look for `API_KEY=`, for `npx` with an MCP server, and for `curl` to a model service.',
       worth: 'Where keys leak first, and when a server was installed.' }
   ];
 
   /* ---------- to read ---------- */
   var PLAYBOOKS = [
     { h: 'Instructions hidden in what the model reads', sev: 'crit',
-      signs: ['The words “ignore previous instructions” in a server log or a conversation', 'Chat markers such as <|im_start|> inside a user’s text', 'Text in a PDF that is white on white or has no size', 'Invisible Unicode tags, from U+E0000 to U+E007F', 'An agent that changes its behaviour in the middle of a session'],
+      signs: ['The words “ignore previous instructions” in a server log or a conversation', 'Chat markers such as `<|im_start|>` inside a user’s text', 'Text in a PDF that is white on white or has no size', 'Invisible Unicode tags, from U+E0000 to U+E007F', 'An agent that changes its behaviour in the middle of a session'],
       first: ['Copy the settings of the MCP client before anything changes', 'Copy the conversations and the server logs', 'Run the triage script', 'Search what you collected for the signs', 'List what the agent could use, and what each server could reach', 'Look at what it wrote, ran and sent'],
       contain: ['Turn off the server that was used', 'Revoke the keys within its reach', 'Set the document aside as evidence', 'End the session', 'Change every password the agent could read'] },
     { h: 'Sensitive data sent to an outside model', sev: 'high',
       signs: ['TLS connections to a model service from a machine that has no reason for them', 'Large requests to it', 'Keys or customer data in a browser’s stored conversations', 'A private key in the storage of an editor', 'Card or identity numbers in a project folder'],
-      first: ['Run the triage script with the search of contents on', 'Read iocs.json', 'Put the events of each tool in order', 'Read the browser’s storage from a copy', 'Match each path to a user', 'Compare with the sign-in records'],
+      first: ['Run the triage script with the search of contents on', 'Read `iocs.json`', 'Put the events of each tool in order', 'Read the browser’s storage from a copy', 'Match each path to a user', 'Compare with the sign-in records'],
       contain: ['Change what leaked, keys first', 'Tell the legal and privacy teams', 'Ask the provider to delete the data, under your contract', 'Isolate the machine if it happened more than once', 'Replace the tokens kept by the editor'] },
     { h: 'A poisoned package or server', sev: 'high',
       signs: ['A new package that few people use', 'A name that resembles a known package, or one that a model invented', 'A new MCP server from an unknown publisher', 'Connections from the build machine to a new address', 'Code that hides what it does in a file a model suggested'],
@@ -161,18 +165,19 @@
       contain: ['Go back to the last good dependencies', 'Build again from a clean state', 'Check whether the bad version reached production', 'Change the secrets of the build', 'Remove the servers from that source'] }
   ];
   var LOGGING = [
-    ['Connections to model services', 'The TLS name is enough: api.openai.com, api.anthropic.com, *.openai.azure.com, generativelanguage.googleapis.com, api.mistral.ai and api.cohere.ai.', 'Network sensor or proxy'],
-    ['Connections to model hosts', 'huggingface.co, replicate.com, together.ai, fireworks.ai and modal.com.', 'DNS or firewall'],
+    ['Connections to model services', 'The server name in the TLS connection is enough: `api.openai.com`, `api.anthropic.com`, `*.openai.azure.com`, `generativelanguage.googleapis.com`, `api.mistral.ai` and `api.cohere.ai`.', 'Network sensor or proxy'],
+    ['Connections to model hosts', '`huggingface.co`, `replicate.com`, `together.ai`, `fireworks.ai` and `modal.com`.', 'DNS or firewall'],
     ['Names looked up', 'The same names in the DNS records, because a lookup remains when the connection is hidden.', 'DNS'],
-    ['Programs that start', 'Process names such as claude, cursor, ollama, copilot and windsurf, and node or npx when they run an MCP server.', 'Sysmon or auditd'],
-    ['Command lines', '--api-key, any name that ends in API_KEY=, npx with @modelcontextprotocol, and ollama run.', 'Sysmon or auditd'],
-    ['Changes to the settings of an MCP client', 'Treat claude_desktop_config.json as you treat /etc/sudoers: a change adds something an agent can do.', 'Sysmon or auditd'],
-    ['New folders of these tools', '.claude, .cursor, .codeium, .ollama, .openai and .anthropic in a home folder.', 'Sysmon, auditd or osquery']
+    ['Programs that start', 'Process names such as `claude`, `cursor`, `ollama`, `copilot` and `windsurf`, and `node` or `npx` when they run an MCP server.', 'Sysmon or auditd'],
+    ['Command lines', '`--api-key`, any name that ends in `API_KEY=`, `npx` with `@modelcontextprotocol`, and `ollama run`.', 'Sysmon or auditd'],
+    ['Changes to the settings of an MCP client', 'Treat `claude_desktop_config.json` as you treat `/etc/sudoers`, because a change can add to what an agent is able to do.', 'Sysmon or auditd'],
+    ['New folders of these tools', '`.claude`, `.cursor`, `.codeium`, `.ollama`, `.openai` and `.anthropic` in a home folder.', 'Sysmon, auditd or osquery']
   ];
 
   /* ---------- the sample case ---------- */
   function sample() {
     var now = Date.now();
+    var DAY = 1440;          // the evidence is of the day before, and the case was opened after it
     var at = function (min) { var d = new Date(now - min * 60000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19); };
     var L = '/Users/dev/Library/';
     var rows = [
@@ -192,11 +197,11 @@
       [8, '.claude', 'IDE Plugin', '/Users/dev/.claude/projects/-Users-dev-shop/9b07.jsonl', 128934],
       [5, 'faiss', 'Vector DB', '/Users/dev/.cache/faiss/workspace.pkl', 3456789]
     ];
-    var hex = function (n) { var s = '', x = n * 2654435761 + 97; for (var i = 0; i < 64; i++) { x = (x * 1103515245 + 12345) % 2147483648; s += (x % 16).toString(16); } return s; };
+    var hex = function (n) { var s = '', x = n * 7919 + 97; for (var i = 0; i < 64; i++) { x = x * 48271 % 2147483647; s += (x >> 12 & 15).toString(16); } return s; };
     var found = function (path, tool, findings) { return { path: path, tool: tool, findings: findings }; };
     return {
-      timeline: rows.map(function (r) { return { timestamp: at(r[0]), event: 'file_modified', tool: r[1], category: r[2], path: r[3], size: r[4] }; }),
-      artifacts: rows.map(function (r, i) { return { tool: r[1], category: r[2], path: r[3], size: r[4], modified: at(r[0]), sha256: hex(i + 1) }; }),
+      timeline: rows.map(function (r) { return { timestamp: at(DAY + r[0]), event: 'file_modified', tool: r[1], category: r[2], path: r[3], size: r[4] }; }),
+      artifacts: rows.map(function (r, i) { return { tool: r[1], category: r[2], path: r[3], size: r[4], modified: at(DAY + r[0]), sha256: hex(i + 1) }; }),
       iocs: [
         found(rows[0][3], 'MCP client', { api_keys: [{ type: 'API key, sk-', count: 1, sample: 'sk-SampleOnly00NotARealKey00' }], exfil: [{ type: 'Word such as password or token', count: 3, sample: 'TOKEN' }] }),
         found(rows[2][3], 'MCP client', { injection: [{ type: 'Order to ignore earlier instructions', count: 1, sample: 'ignore previous instructions' }] }),
@@ -205,7 +210,7 @@
         found(rows[10][3], 'Shell history', { exfil: [{ type: 'Word such as password or token', count: 8, sample: 'API_KEY' }], endpoints: [{ type: 'api.openai.com', count: 4, sample: 'api.openai.com' }] }),
         found(rows[12][3], 'huggingface', { api_keys: [{ type: 'Access token, hf_', count: 1, sample: 'hf_SampleOnlyNotARealTokenAtAll00' }] })
       ],
-      imported: [{ name: 'timeline.json', size: 4823, time: at(2) }, { name: 'iocs.json', size: 2145, time: at(2) }, { name: 'evidence_inventory.csv', size: 3267, time: at(2) }]
+      imported: [{ name: 'timeline.json', size: 4823, time: at(18) }, { name: 'iocs.json', size: 2145, time: at(18) }, { name: 'evidence_inventory.csv', size: 3267, time: at(18) }]
     };
   }
 
@@ -241,7 +246,7 @@
   function enter(name, demo) {
     session = { username: name, isDemo: demo };
     try { if (demo) sessionStorage.removeItem(SESSION_KEY); else sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (e) { /* the name is asked for again next time */ }
-    if (demo) { var now = new Date().toISOString(); state = sample(); caseId = null; shown = { name: 'Sample case', created: now, modified: now }; render(); return; }
+    if (demo) { var ago = function (min) { return new Date(Date.now() - min * 60000).toISOString(); }; state = sample(); caseId = null; shown = { name: 'Sample case', created: ago(20), modified: ago(18) }; render(); return; }
     var mine = cases(); openCase(mine.length ? mine[0].id : make('First case'));
   }
   $('account-form').addEventListener('submit', async function (e) {
@@ -329,7 +334,7 @@
     var bad = []; files = Array.prototype.slice.call(files);
     Promise.all(files.map(function (f) { return f.text().then(function (t) { take(f.name, t); state.imported.push({ name: f.name, size: f.size, time: new Date().toISOString() }); }).catch(function () { bad.push(f.name); }); })).then(function () {
       keep(); render();
-      if (bad.length) say('Not read: ' + bad.join(', ') + '. Choose the files that the script wrote.', true); else say(files.length === 1 ? 'One file imported' : files.length + ' files imported');
+      if (bad.length) say('Not read: ' + bad.join(', ') + '. This view takes timeline.json, iocs.json and evidence_inventory.csv.', true); else say(files.length === 1 ? '1 file imported' : files.length + ' files imported');
     });
   }
   $('choose').addEventListener('click', function () { if (session.isDemo) account(); else $('file-input').click(); });
@@ -347,7 +352,7 @@
   function findings() {
     var out = [];
     state.iocs.forEach(function (f) { Object.keys(f.findings || {}).forEach(function (kind) { if (Array.isArray(f.findings[kind])) f.findings[kind].forEach(function (x) { out.push({ kind: kind, sev: severity(kind, x), type: x.type, count: x.count, sample: Array.isArray(x.sample) ? x.sample.join(' ') : x.sample, path: f.path, tool: f.tool }); }); }); });
-    var rank = { crit: 0, high: 1, info: 2 }; return out.sort(function (a, b) { return rank[a.sev] - rank[b.sev]; });
+    return out.sort(function (a, b) { return RANK[a.sev] - RANK[b.sev]; });
   }
   function place(path) { return PLACES.filter(function (p) { return p.match.some(function (re) { return re.test(path || ''); }); })[0]; }
   function none(n, text) { return '<tr><td colspan="' + n + '" class="none">' + text + '</td></tr>'; }
@@ -362,7 +367,7 @@
     $('d-files').textContent = state.artifacts.length; $('d-iocs').textContent = state.iocs.length; $('d-crit').textContent = list.filter(function (f) { return f.sev === 'crit'; }).length; $('d-tl').textContent = state.timeline.length;
     $('case-name').textContent = c.name; $('case-created').textContent = mine(c.created); $('case-modified').textContent = mine(c.modified); $('case-files').textContent = state.imported.length; $('case-cats').textContent = cats.join(', ') || 'None yet';
     var last = state.timeline.slice().sort(newest).slice(0, 5);
-    $('recent-list').innerHTML = last.map(function (e) { return '<li><h3>' + esc(e.tool) + '</h3><p class="path">' + esc(e.path) + '</p></li>'; }).join('') || '<li class="none">Nothing imported yet.</li>';
+    $('recent-list').innerHTML = last.map(function (e) { return '<li><div class="two"><h3>' + esc(e.tool) + '</h3><time>' + clock(e.timestamp) + '</time></div><p class="path">' + esc(e.path) + '</p></li>'; }).join('') || '<li class="none">Nothing imported yet.</li>';
     $('imported').innerHTML = state.imported.map(function (f) { return '<li><h3>' + esc(f.name) + '</h3><p>' + size(f.size) + ', ' + esc(mine(f.time)) + '</p></li>'; }).join('') || '<li class="none">Nothing yet.</li>';
     var pick = $('file-cat'); var was = pick.value; pick.innerHTML = '<option value="">All</option>' + cats.map(function (x) { return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join(''); pick.value = was; if (pick.selectedIndex < 0) pick.value = '';
     files(); indicators(); timeline(); show();
@@ -387,7 +392,7 @@
 
   /* ---------- one file, or one place, in detail ---------- */
   function paths(p) { return [['Windows', p.win], ['macOS', p.mac], ['Linux', p.lin]].map(function (x) { return '<h3>' + x[0] + '</h3><ul class="lines">' + x[1].map(function (y) { return '<li class="path">' + esc(y) + '</li>'; }).join('') + '</ul>'; }).join(''); }
-  function about(p) { return '<h3>What it can tell you</h3><p>' + esc(p.worth) + '</p><h3>Files</h3><p>' + esc(p.files) + '</p><h3>How to read it</h3><p>' + esc(p.read) + '</p>'; }
+  function about(p) { return '<h3>What it can tell you</h3><p>' + rich(p.worth) + '</p><h3>Files</h3><p>' + rich(p.files) + '</p><h3>How to read it</h3><p>' + rich(p.read) + '</p>'; }
   function detail(html) { var box = $('detail'); box.innerHTML = '<div class="bar">' + html.head + '<button type="button" class="btn" data-close>Close</button></div>' + html.body; box.showModal(); box.scrollTop = 0; }
   document.addEventListener('click', function (e) {
     var t = e.target; if (!t.closest) return;
@@ -413,25 +418,26 @@
   ['cmd-os', 'cmd-out', 'cmd-content'].forEach(function (id) { $(id).addEventListener('input', command); });
   $('lookup-input').addEventListener('input', function () {
     var v = this.value.trim(); var hit = v && PLACES.filter(function (p) { return p.match.some(function (re) { return re.test(v); }); });
-    $('lookup-result').innerHTML = !v ? '' : hit.length ? hit.map(function (p) { return '<div class="block"><h2>' + esc(p.name) + '</h2><p class="hint">' + esc(p.cat) + '</p>' + '<dl class="lines facts"><div><dt>Can tell you</dt><dd>' + esc(p.worth) + '</dd></div><div><dt>Files</dt><dd>' + esc(p.files) + '</dd></div><div><dt>How to read it</dt><dd>' + esc(p.read) + '</dd></div></dl></div>'; }).join('') : '<p class="none">This path belongs to none of the places in the reference.</p>';
+    $('lookup-result').innerHTML = !v ? '' : hit.length ? hit.map(function (p) { return '<div class="block"><h2>' + esc(p.name) + '</h2><p class="hint">' + esc(p.cat) + '</p>' + '<dl class="lines facts"><div><dt>Can tell you</dt><dd>' + rich(p.worth) + '</dd></div><div><dt>Files</dt><dd>' + rich(p.files) + '</dd></div><div><dt>How to read it</dt><dd>' + rich(p.read) + '</dd></div></dl></div>'; }).join('') : '<p class="none">This path belongs to none of the places in the reference.</p>';
   });
   $('test-input').addEventListener('input', function () {
     var v = this.value; var rows = [];
-    Object.keys(PATTERNS).forEach(function (k) { PATTERNS[k].forEach(function (p) { var m = v.match(p[0]); if (m) rows.push('<tr><td class="nw">' + sev(p[2]) + '</td><td>' + esc(p[1]) + '</td><td class="nw" data-th="Times">' + m.length + '</td><td><code>' + esc(m[0].slice(0, 60)) + '</code></td></tr>'); }); });
+    Object.keys(PATTERNS).forEach(function (k) { PATTERNS[k].forEach(function (p) { var m = v.match(p[0]); if (m) rows.push([p[2], '<tr><td class="nw">' + sev(p[2]) + '</td><td>' + esc(p[1]) + '</td><td class="nw" data-th="Times">' + m.length + '</td><td><code>' + esc(m[0].slice(0, 60)) + '</code></td></tr>']); }); });
+    rows = rows.sort(function (a, b) { return RANK[a[0]] - RANK[b[0]]; }).map(function (r) { return r[1]; });
     $('test-result').innerHTML = !v ? '' : rows.length ? '<div class="scroll"><table class="stack"><thead><tr><th scope="col">Severity</th><th scope="col">What was found</th><th scope="col">Times</th><th scope="col">The text that matched</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' : '<p class="none">No pattern matches this text.</p>';
   });
 
   /* ---------- to read ---------- */
   function reference() {
     var q = $('ref-search').value.toLowerCase(); var cat = $('ref-cat').value;
-    var list = PLACES.filter(function (p) { return (!cat || p.cat === cat) && (!q || [p.name, p.cat, p.worth, p.files].join(' ').toLowerCase().indexOf(q) > -1); });
+    var list = PLACES.filter(function (p) { return (!cat || p.cat === cat) && (!q || [p.name, p.cat, p.worth, p.files].join(' ').replace(/\x60/g, '').toLowerCase().indexOf(q) > -1); });
     $('ref-body').innerHTML = list.map(function (p) { return '<tr><td><button type="button" class="open" data-place="' + p.id + '">' + esc(p.name) + '</button></td><td>' + esc(p.cat) + '</td><td>' + esc(p.worth) + '</td></tr>'; }).join('') || none(3, 'Nothing matches.');
   }
   $('ref-cat').innerHTML += Array.from(new Set(PLACES.map(function (p) { return p.cat; }))).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
   ['ref-search', 'ref-cat'].forEach(function (id) { $(id).addEventListener('input', reference); });
-  var items = function (a) { return a.map(function (x) { return '<li><span>' + esc(x) + '</span></li>'; }).join(''); };
+  var items = function (a) { return a.map(function (x) { return '<li><span>' + rich(x) + '</span></li>'; }).join(''); };
   $('playbook-list').innerHTML = PLAYBOOKS.map(function (p) { return '<section class="block"><h2>' + esc(p.h) + '</h2><p>' + sev(p.sev) + '</p><div class="three"><div><h3>Signs</h3><ul>' + items(p.signs) + '</ul></div><div><h3>First steps</h3><ol>' + items(p.first) + '</ol></div><div><h3>Contain</h3><ul>' + items(p.contain) + '</ul></div></div></section>'; }).join('');
-  $('logging-list').innerHTML = LOGGING.map(function (l) { return '<li><h2>' + esc(l[0]) + '</h2><p>' + esc(l[1]) + '</p><p class="hint">' + esc(l[2]) + '</p></li>'; }).join('');
+  $('logging-list').innerHTML = LOGGING.map(function (l) { return '<li><h2>' + esc(l[0]) + '</h2><p>' + rich(l[1]) + '</p><p class="hint">' + esc(l[2]) + '</p></li>'; }).join('');
 
   /* ---------- moving about ---------- */
   var VIEWS = {
