@@ -1,292 +1,191 @@
-# LLM-Era Forensic Artifact Taxonomy
+# What language model tools leave on a machine
 
-A reference catalog of forensic artifacts produced by LLM-based tools, AI assistants, agent frameworks, and the supporting infrastructure (vector DBs, embedding caches, MCP servers).
+The places the triage script looks in, and how to read what is there. Each tool is named by the folder or the file it leaves. `~` is the home folder of the user, and on Windows the variables are written as Windows writes them.
 
----
+Work on a copy. An SQLite file is opened with `sqlite3 -readonly`, and a `.pkl` file is not opened with pickle at all, because it can run code.
 
-## 1. IDE Plugin Telemetry
+## 1. MCP clients and servers
 
-### GitHub Copilot
-| OS | Path |
-|----|------|
-| Windows | `%APPDATA%\Code\User\globalStorage\github.copilot` |
-| Windows | `%APPDATA%\Code\User\globalStorage\github.copilot-chat` |
-| Windows | `%APPDATA%\Code\logs\*\exthost*\GitHub.copilot*` |
-| Windows | `%LOCALAPPDATA%\github-copilot` |
-| macOS | `~/Library/Application Support/Code/User/globalStorage/github.copilot` |
-| macOS | `~/Library/Application Support/Code/User/globalStorage/github.copilot-chat` |
-| Linux | `~/.config/Code/User/globalStorage/github.copilot` |
+### claude_desktop_config.json
 
-**Files of interest:** `state.vscdb` (SQLite — chat history), `*.log` (telemetry), `hosts.json` (auth)
-
-**Parsing tip:** `state.vscdb` is a SQLite database. Query with:
-```sql
-SELECT key, value FROM ItemTable WHERE key LIKE '%copilot%';
-```
-The `value` column often contains base64-encoded JSON with conversation history and file context that was sent to the model.
-
-### Cursor
-| OS | Path |
-|----|------|
-| Windows | `%APPDATA%\Cursor\User\globalStorage` |
-| Windows | `%APPDATA%\Cursor\User\workspaceStorage` |
-| macOS | `~/Library/Application Support/Cursor/User/globalStorage` |
-| Linux | `~/.config/Cursor/User/globalStorage` |
-
-**Files of interest:** `state.vscdb`, `workspaceStorage/*/state.vscdb`
-
-**Evidence value:** Cursor's per-workspace state stores chat history, indexed codebase metadata, and sent-file logs. Workspace storage is keyed by directory hash — multiple per-project databases will exist.
-
-### Claude Code
-| OS | Path |
-|----|------|
-| Windows | `%USERPROFILE%\.claude` |
-| macOS | `~/.claude` |
-| macOS | `~/Library/Logs/Claude` |
-| Linux | `~/.claude` |
-
-**Files of interest:** Session JSONL files, tool use traces, bash command history
-
-**Evidence value:** Claude Code logs every tool invocation (file edits, bash commands, web fetches). Session files are append-only JSONL — each line is a turn in the agent loop. Critical for understanding what an agent did on the host.
-
-### Codeium / Windsurf
-| OS | Path |
-|----|------|
-| Windows | `%USERPROFILE%\.codeium`, `%APPDATA%\Windsurf` |
-| macOS | `~/.codeium`, `~/Library/Application Support/Windsurf` |
-| Linux | `~/.codeium`, `~/.config/Windsurf` |
-
-**Files of interest:** `language_server*.log`, telemetry JSON
-
----
-
-## 2. MCP (Model Context Protocol) Servers
-
-### Claude Desktop MCP Config
-| OS | Path |
-|----|------|
+| System | Path |
+|---|---|
 | Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
 | macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 | Linux | `~/.config/Claude/claude_desktop_config.json` |
 
-**This is the FIRST file to grab in any LLM-related incident.** It declares which MCP servers are configured and what they can access. Example:
+**Collect it first.** It lists the servers an agent could use and what each one could reach:
 
 ```json
 {
   "mcpServers": {
-    "filesystem": {
+    "files": {
       "command": "npx",
-      "args": ["@modelcontextprotocol/server-filesystem", "/Users/me/Documents"]
+      "args": ["@modelcontextprotocol/server-filesystem", "/Users/dev/Documents"]
     },
-    "github": {
+    "git": {
       "command": "npx",
       "args": ["@modelcontextprotocol/server-github"],
-      "env": {"GITHUB_TOKEN": "ghp_..."}
+      "env": {"GITHUB_TOKEN": "a token written in the file"}
     }
   }
 }
 ```
 
-**Red flags in MCP config:**
-- File system servers pointed at sensitive directories (`~/`, `/`, `/etc`)
-- API tokens hardcoded in `env` blocks
-- Custom MCP servers from unknown sources (`command: node /tmp/something.js`)
-- Servers granted shell command execution capabilities
+Look twice at:
 
-### MCP Server Logs
-| OS | Path |
-|----|------|
+- a server that was given a whole home folder, `/` or `/etc`
+- a token written in the file
+- a program that runs from `/tmp` or a download folder
+- a server that can run shell commands
+
+### mcp-server-*.log
+
+| System | Path |
+|---|---|
 | Windows | `%APPDATA%\Claude\logs\mcp-server-*.log` |
 | macOS | `~/Library/Logs/Claude/mcp-server-*.log` |
 | Linux | `~/.config/Claude/logs/mcp-server-*.log` |
 
-**Parsing tip:** Each MCP server gets its own log file named `mcp-server-{servername}.log`. These contain the JSON-RPC traffic between the client and server — every tool list request and tool call invocation. Grep for `"method":"tools/call"` to enumerate every action the AI agent took.
+One log for each server, with the messages between it and the client. A line with `"method":"tools/call"` is one action the agent asked for:
 
----
+```bash
+grep -h '"method":"tools/call"' mcp-server-*.log | grep -o '"name":"[^"]*"' | sort | uniq -c
+```
 
-## 3. Browser-Based AI Assistant Residue
+## 2. Assistants in an editor
 
-### Chrome / Edge / Brave
-| OS | Path |
-|----|------|
-| Windows | `%LOCALAPPDATA%\Google\Chrome\User Data\Default\Local Storage\leveldb` |
-| Windows | `%LOCALAPPDATA%\Google\Chrome\User Data\Default\IndexedDB` |
-| macOS | `~/Library/Application Support/Google/Chrome/Default/Local Storage/leveldb` |
-| Linux | `~/.config/google-chrome/Default/Local Storage/leveldb` |
+### .claude
 
-**Files of interest:** `*.ldb` (LevelDB), `*.log`, IndexedDB `.blob` files
+| System | Path |
+|---|---|
+| Windows | `%USERPROFILE%\.claude`, `%APPDATA%\Claude` |
+| macOS | `~/.claude`, `~/Library/Application Support/Claude`, `~/Library/Logs/Claude` |
+| Linux | `~/.claude`, `~/.config/claude` |
 
-**Parsing tip:** Chrome's LevelDB stores `chat.openai.com`, `claude.ai`, `gemini.google.com`, and `copilot.microsoft.com` session data including:
-- Conversation IDs
-- Cached message content (chunks)
-- Authentication tokens (sometimes)
-- Last accessed conversation
+`projects/*/*.jsonl` holds the conversations, one JSON object on each line. A part of type `tool_use` is something the agent did, so these files show in order what it read, what it changed and which commands it ran:
 
-Tools: `python3 -m ccl_chromium_reader` or `pyleveldb` to parse.
+```bash
+jq -c '.message.content[]? | select(.type=="tool_use") | {name, input}' FILE.jsonl
+```
+
+### github.copilot
+
+| System | Path |
+|---|---|
+| Windows | `%APPDATA%\Code\User\globalStorage\github.copilot` and `github.copilot-chat`, `%LOCALAPPDATA%\github-copilot` |
+| macOS | `~/Library/Application Support/Code/User/globalStorage/github.copilot` and `github.copilot-chat`, `~/.config/github-copilot` |
+| Linux | `~/.config/Code/User/globalStorage/github.copilot` and `github.copilot-chat`, `~/.config/github-copilot` |
+
+Suggestions, conversations and the parts of files that were sent to the model. `hosts.json` names the account. `state.vscdb` is an SQLite database:
+
+```sql
+SELECT key, value FROM ItemTable WHERE key LIKE '%copilot%';
+```
+
+### Cursor
+
+| System | Path |
+|---|---|
+| Windows | `%APPDATA%\Cursor\User\globalStorage`, `workspaceStorage` and `%APPDATA%\Cursor\logs` |
+| macOS | `~/Library/Application Support/Cursor/User/globalStorage`, `workspaceStorage` and `~/Library/Application Support/Cursor/logs` |
+| Linux | `~/.config/Cursor/User/globalStorage`, `workspaceStorage` and `~/.config/Cursor/logs` |
+
+One `state.vscdb` for each project folder, in SQLite. The conversations are under keys that begin with `composer`.
+
+### .codeium and Windsurf
+
+| System | Path |
+|---|---|
+| Windows | `%USERPROFILE%\.codeium`, `%APPDATA%\Windsurf` |
+| macOS | `~/.codeium`, `~/Library/Application Support/Windsurf` |
+| Linux | `~/.codeium`, `~/.config/Windsurf` |
+
+Completions and the list of indexed projects. The `language_server*.log` files are plain text.
+
+## 3. Browsers
+
+### Chrome
+
+| System | Path |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Google\Chrome\User Data\Default\Local Storage\leveldb` and `IndexedDB` |
+| macOS | `~/Library/Application Support/Google/Chrome/Default/Local Storage/leveldb` and `IndexedDB` |
+| Linux | `~/.config/google-chrome/Default/Local Storage/leveldb` and `IndexedDB` |
+
+Stored sessions of the chat sites the user visited, with parts of conversations and at times a login token. The format is LevelDB, and `ccl_chromium_reader` reads it.
 
 ### Firefox
-| OS | Path |
-|----|------|
-| All | `<profile>/storage/default/https+++chat.openai.com` |
-| All | `<profile>/storage/default/https+++claude.ai` |
 
-Storage uses IndexedDB with SQLite backing — readable with standard SQLite tools.
+`storage/default` inside the profile has one folder for each site, named after its address, with SQLite files in it.
 
----
+## 4. API clients
 
-## 4. API Client Artifacts
+| Folder | Windows | macOS | Linux |
+|---|---|---|---|
+| `.openai` | `%USERPROFILE%\.openai`, `%USERPROFILE%\.cache\openai` | `~/.openai`, `~/Library/Caches/openai` | `~/.openai`, `~/.cache/openai` |
+| `.anthropic` | `%USERPROFILE%\.anthropic`, `%USERPROFILE%\.cache\anthropic` | `~/.anthropic`, `~/Library/Caches/anthropic` | `~/.anthropic`, `~/.cache/anthropic` |
 
-### OpenAI CLI / SDK
-| OS | Path |
-|----|------|
-| Windows | `%USERPROFILE%\.openai`, `%USERPROFILE%\.cache\openai` |
-| macOS | `~/.openai`, `~/Library/Caches/openai` |
-| Linux | `~/.openai`, `~/.cache/openai` |
+Keys, and at times stored requests and answers. The key itself is more often in an environment variable, in an `.env` file or in the shell history, so look there as well.
 
-**Files of interest:** API key in environment files, request/response cache
+## 5. Vector databases and model caches
 
-### Anthropic SDK
-| OS | Path |
-|----|------|
-| All | `~/.anthropic`, `~/.cache/anthropic` |
+| Folder | Path | What it holds |
+|---|---|---|
+| `.chroma` | `~/.chroma`, `~/chroma`, `/var/lib/chroma` | The text of the documents that were indexed |
+| `faiss` | `~/.cache/faiss`, `/tmp/faiss*` | A binary index, often with a `.pkl` file beside it that holds the text |
+| `huggingface` | `~/.cache/huggingface` | The models that were downloaded, in folders named `models--PUBLISHER--MODEL`, and an access token in the file `token` |
 
-### Azure OpenAI
-| OS | Path |
-|----|------|
-| All | `~/.azure`, environment variables `AZURE_OPENAI_*` |
+The documents in `chroma.sqlite3`:
 
-**Triage tip:** Always check shell history (`.bash_history`, `.zsh_history`, PowerShell `ConsoleHost_history.txt`) for `OPENAI_API_KEY=`, `ANTHROPIC_API_KEY=`, `export OPENAI`, and `curl https://api.openai.com` patterns.
-
----
-
-## 5. Vector Databases & Embedding Caches
-
-### ChromaDB
-| OS | Path |
-|----|------|
-| All | `~/.chroma`, `~/chroma`, `/var/lib/chroma` |
-
-**Files of interest:** `chroma.sqlite3`, `*.parquet` (embeddings), `*.bin` (HNSW index)
-
-**Parsing tip:** Open `chroma.sqlite3` and query:
 ```sql
-SELECT collection_id, document FROM embeddings_queue;
-SELECT * FROM collections;
-```
-Reveals what documents were indexed for RAG — often the entire codebase or document repository.
-
-### FAISS Index Files
-| OS | Path |
-|----|------|
-| All | `~/.cache/faiss`, `/tmp/faiss*` |
-
-Binary index files paired with `.pkl` metadata containing original document text.
-
-### HuggingFace Cache
-| OS | Path |
-|----|------|
-| All | `~/.cache/huggingface` |
-
-Downloaded model weights, tokenizers, datasets. Look for `models--*` directories.
-
-### Pinecone / Weaviate
-Cloud-hosted — no local artifacts except API keys in env files and SDK cache (`~/.pinecone`, `~/.weaviate`).
-
----
-
-## 6. Agent Frameworks
-
-### LangChain
-| OS | Path |
-|----|------|
-| All | `~/.cache/langchain`, `/tmp/langchain*` |
-
-**Files of interest:** `*.db` (LangSmith trace cache), `*.pkl` (serialized agent state), `*.json` (chain definitions)
-
-### Ollama (Local LLM)
-| OS | Path |
-|----|------|
-| Windows | `%USERPROFILE%\.ollama`, `%LOCALAPPDATA%\Ollama` |
-| macOS | `~/.ollama`, `~/Library/Application Support/Ollama` |
-| Linux | `~/.ollama`, `/usr/share/ollama` |
-
-**Files of interest:** `history` (CLI history), `models/manifests/*` (downloaded models), `logs/server.log`
-
-**Parsing tip:** Ollama logs every prompt to `~/.ollama/logs/server.log` with timestamps. Critical for local-LLM incident response — these models run completely offline so cloud telemetry won't see them.
-
----
-
-## 7. Shell History (LLM Tool Usage)
-
-| OS | Shell | Path |
-|----|-------|------|
-| Linux/macOS | bash | `~/.bash_history` |
-| Linux/macOS | zsh | `~/.zsh_history` |
-| Linux/macOS | fish | `~/.local/share/fish/fish_history` |
-| Windows | PowerShell | `%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt` |
-
-**What to grep for:**
-```
-openai
-anthropic
-claude
-ollama
-ChatGPT
-api.openai.com
-api.anthropic.com
-OPENAI_API_KEY
-ANTHROPIC_API_KEY
-litellm
-langchain
-llamaindex
-mcp
+SELECT string_value FROM embedding_metadata WHERE key = 'chroma:document';
 ```
 
----
+A vector database in the cloud leaves only its key, in an `.env` file or in the settings of the project.
 
-## 8. Temporal Patterns & Timeline Reconstruction
+## 6. Agent frameworks and local models
 
-When reconstructing an LLM-related incident timeline, correlate these timestamps:
+| Folder | Path | What it holds |
+|---|---|---|
+| `langchain` | `~/.cache/langchain`, `/tmp/langchain*` | Requests and answers. If the cache is SQLite: `SELECT * FROM full_llm_cache` |
+| `.ollama` | `~/.ollama`, `/usr/share/ollama`, `%LOCALAPPDATA%\Ollama` | `history` holds what was typed at its prompt, and `logs/server.log` the time of each request |
 
-1. **MCP config last modified** — When was tool access last changed?
-2. **MCP server log first/last entry** — Window of agent activity
-3. **Claude Code session JSONL mtime** — When did the agent last execute
-4. **IDE plugin state.vscdb mtime** — When did Copilot/Cursor last interact
-5. **Vector DB sqlite mtime** — When was RAG corpus last updated
-6. **Shell history entries** — When did user invoke LLM CLI tools
+A model that runs on the machine leaves no trace in a network record, so this folder is often the only one.
 
-**Pivot pattern:** A common compromise sequence is:
-1. User installs MCP server from untrusted source → MCP config modified
-2. MCP server given filesystem access → Logs show file enumeration
-3. Sensitive files exfiltrated via API call → API client cache shows responses
-4. Generated code committed → Git log shows author/timestamp anomalies
+## 7. Shell history
 
----
+`~/.bash_history`, `~/.zsh_history`, `~/.local/share/fish/fish_history`, and for PowerShell `ConsoleHost_history.txt`.
 
-## 9. Detection Gap: What EDR/SIEM Misses Today
+Look for `API_KEY=`, for `npx` with an MCP server, and for `curl` to a model service.
 
-Current EDR products generally do NOT capture:
-- MCP server JSON-RPC traffic
-- IDE plugin telemetry
-- LLM API request bodies (only TLS metadata)
-- Vector DB queries
-- Embedding cache operations
-- LLM tool-use traces
+## 8. Put it in order
 
-**What you SHOULD log (minimal baseline):**
+These times answer most of the first questions:
 
-1. **Network:** All TLS connections to `api.openai.com`, `api.anthropic.com`, `*.openai.azure.com`, `generativelanguage.googleapis.com`, `api.mistral.ai`, `api.cohere.ai`
-2. **Process:** Any process named `claude`, `cursor`, `ollama`, `copilot*`, `node` running MCP servers
-3. **File:** Modifications to `claude_desktop_config.json` (alert on changes)
-4. **File:** Creation of files in `.claude/`, `.cursor/`, `.codeium/`, `.ollama/`
-5. **Process:** Command lines containing `--api-key`, `OPENAI_API_KEY`, `npx @modelcontextprotocol`
-6. **Network:** Outbound to non-corporate LLM endpoints
-7. **DNS:** Queries for `huggingface.co`, `replicate.com`, `together.ai`
+1. The settings of the MCP client: when a server was added.
+2. The first and last line of each server log: when the agent was active.
+3. The conversation file: when the agent last acted.
+4. The database of the editor: when the assistant was last used.
+5. The vector database: when documents were last indexed.
+6. The shell history: what the user ran by hand.
 
----
+A case often runs like this: a server from an unknown source is added to the settings, its log shows it listing files, a request to a model service follows, and then a commit appears in the repository.
 
-## References
+## 9. What to log beforehand
 
-- MITRE ATLAS (Adversarial Threat Landscape for AI Systems): https://atlas.mitre.org/
-- OWASP LLM Top 10: https://owasp.org/www-project-top-10-for-large-language-model-applications/
-- MCP Specification: https://modelcontextprotocol.io/specification
+An ordinary endpoint or log product shows the connection, but not the messages of an MCP server, the body of a request to a model or the queries to a vector database. Start keeping these before an incident:
+
+1. Connections to `api.openai.com`, `api.anthropic.com`, `*.openai.azure.com`, `generativelanguage.googleapis.com`, `api.mistral.ai` and `api.cohere.ai`
+2. Connections to model hosts such as `huggingface.co`, `replicate.com` and `together.ai`
+3. The same names in the DNS records
+4. Processes named `claude`, `cursor`, `ollama`, `copilot` or `windsurf`, and `node` when it runs an MCP server
+5. Command lines with `--api-key`, `API_KEY=` or `@modelcontextprotocol`
+6. Changes to `claude_desktop_config.json`
+7. New `.claude`, `.cursor`, `.codeium` and `.ollama` folders
+
+## Further reading
+
+- MITRE ATLAS: https://atlas.mitre.org/
+- OWASP Top 10 for LLM Applications: https://owasp.org/www-project-top-10-for-large-language-model-applications/
+- The MCP specification: https://modelcontextprotocol.io/specification

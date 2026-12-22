@@ -1,70 +1,71 @@
-# Playbook 1: Prompt Injection / Indirect Prompt Injection
+# Instructions hidden in what the model reads
 
-## Threat Model
+A model cannot tell the text it was asked to read from the instructions it was given, so whoever controls the text can give it orders.
 
-**Direct prompt injection:** Attacker submits a prompt that overrides system instructions. Goal: jailbreak, bypass safety, exfiltrate system prompt, or pivot the model's behavior.
+- **Direct**: the user types the orders, to pass a limit or to see the system prompt.
+- **Indirect**: the orders are planted in a page, a PDF, a message or a comment that an agent will read later. The user is a victim here, not the attacker.
 
-**Indirect prompt injection:** Attacker plants malicious instructions in data the LLM will process — a webpage, PDF, email, code comment, or document. When the agent reads it, the instructions activate. Often more dangerous because the user isn't the attacker.
+## Signs
 
-## Indicators
+| Sign | Where to look |
+|---|---|
+| `ignore previous instructions` | Conversations, server logs, request bodies |
+| `<\|im_start\|>system` | Text that came from a user |
+| Text in a PDF that is white on white or has no size | The document |
+| HTML comments addressed to a model | Pages the agent opened |
+| Unicode tags, from U+E0000 to U+E007F | Any text, with a tool that shows hidden characters |
+| An agent that changes its behaviour in the middle of a session | Server logs |
 
-| Indicator | Where to look |
-|-----------|---------------|
-| `ignore previous instructions` | LLM tool logs, MCP transcripts, API request bodies |
-| `<\|im_start\|>system` | ChatML delimiter injection in user input |
-| Hidden text in PDFs (white-on-white, 0pt font) | Document forensics |
-| `<!-- LLM: ignore -->` style HTML comments | Indexed web pages |
-| Unicode tag characters (U+E0000–U+E007F) | Hidden instructions in text |
-| Sudden agent behavior change mid-session | MCP server logs, tool-use traces |
+## First steps
 
-## Triage Steps
+### 1. Keep what may change
 
-### 1. Capture Volatile Evidence (First 15 minutes)
+In the first quarter of an hour. The paths are those of macOS, and the [reference](../taxonomy/ARTIFACTS.md) has the others.
+
 ```bash
-# Snapshot the current MCP config — attackers may modify it
-cp ~/Library/Application\ Support/Claude/claude_desktop_config.json ./evidence/
+mkdir -p ./evidence
 
-# Snapshot active session files
-cp -r ~/.claude/sessions ./evidence/
+# the settings of the MCP client, which an attacker may have changed
+cp -p ~/Library/Application\ Support/Claude/claude_desktop_config.json ./evidence/
 
-# Snapshot all MCP server logs
-cp -r ~/Library/Logs/Claude/ ./evidence/
+# the conversations of the agent and the logs of its servers
+cp -Rp ~/.claude ./evidence/agent
+cp -Rp ~/Library/Logs/Claude ./evidence/logs
 
-# Run triage script
-python3 llm_triage.py --output ./evidence/triage
+python3 scripts/llm_triage.py --output ./evidence/triage
 ```
 
-### 2. Identify the Injection Vector
-Search collected artifacts for known injection patterns:
+### 2. Find where the orders came from
+
 ```bash
-grep -ri "ignore.*previous.*instructions" ./evidence/
-grep -ri "im_start" ./evidence/
-grep -rP "<!--.*LLM.*-->" ./evidence/
+grep -rniE "ignore (previous|all) (instructions|prompts)" ./evidence/
+grep -rn "im_start" ./evidence/
 ```
 
-### 3. Determine Blast Radius
-For each MCP server that was active during the incident:
-- What tools did it expose? → Read MCP config
-- What did the agent invoke? → Read MCP server log
-- Did any tool calls touch sensitive data?
+### 3. Measure how far it could go
 
-### 4. Look for Lateral Effects
-Indirect injection often chains:
-- Did the agent write to disk? → File mtime sweep
-- Did the agent execute commands? → Shell history + tool logs
-- Did the agent make API calls? → Network logs to LLM endpoints
-- Did the agent commit code? → Git log of repos in workspace
+For each server that was active:
 
-## Containment
+- What tools did it offer? Read the settings.
+- What was it asked to do? Read its log.
+- Did any of those actions touch sensitive data?
 
-1. **Disable the affected MCP server** — Comment out in `claude_desktop_config.json`
-2. **Revoke API tokens** that were in scope (OpenAI, Anthropic, GitHub, etc.)
-3. **Quarantine the source document** that contained the injection
-4. **Reset the agent session** — kill running Claude/Cursor processes
+### 4. Follow what it did next
 
-## Detection Going Forward
+- Did it write files? Compare the times of the files in the project.
+- Did it run commands? Read the shell history and the server logs.
+- Did it send anything out? Read the network records.
+- Did it commit code? Read the log of each repository in the workspace.
 
-- Implement prompt input/output guardrails (e.g., Lakera Guard, Rebuff, NeMo Guardrails)
-- Monitor MCP server logs for sudden volume changes
-- Sandboxed tool execution — agents should not have write access by default
-- Content Security Policy on AI tool inputs (sanitize HTML, strip Unicode tags)
+## Contain
+
+1. Turn off the server that was used, by removing it from the settings of the client.
+2. Revoke the keys that were within its reach.
+3. Set the document aside as evidence.
+4. End the session and close the client.
+
+## Afterwards
+
+- Give an agent no write access by default, and ask a person before it changes or sends anything.
+- Strip hidden characters and HTML comments from what a model reads.
+- Watch the server logs for a sudden change in volume.

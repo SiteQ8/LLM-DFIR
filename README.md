@@ -1,122 +1,133 @@
-<div align="center">
+<!-- logo -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/about/logo-dark.svg">
+    <img src="docs/about/logo.svg" height="84" alt="LLM-DFIR">
+  </picture>
+</p>
+<!-- /logo -->
 
 # LLM-DFIR
 
-### AI Forensics Collection Toolkit
+For the digital investigator. A triage script finds what language model tools leave on a machine, such as conversations, keys and logs, and a workbench in the browser sets it out as one case.
 
-[![Tools](https://img.shields.io/badge/15-Artifact_Types-39d0a8?style=flat-square)]()
-[![Platforms](https://img.shields.io/badge/Win/Mac/Linux-5fa8ff?style=flat-square)]()
-[![Python](https://img.shields.io/badge/Python-3.9+-3776AB?style=flat-square)]()
-[![License](https://img.shields.io/badge/License-MIT-gold?style=flat-square)]()
+[![The workbench with its sample case: the files found, the critical findings and the latest changes](docs/about/shot-en.webp)](https://siteq8.github.io/LLM-DFIR/)
 
-**Web Tool:** [siteq8.github.io/LLM-DFIR](https://siteq8.github.io/LLM-DFIR)
+Examine only a machine you own or have written permission to examine.
 
-A working DFIR toolkit for collecting and analyzing forensic artifacts from LLM-based tools, Copilot, Cursor, Claude Code, MCP servers, browser AI assistants, vector databases, and local LLM runtimes.
+## Collect
 
-</div>
-
----
-
-## What This Is
-
-A two-part toolkit:
-
-1. **`scripts/llm_triage.py`**: A Python collection script that walks 15 artifact paths across Windows, macOS, and Linux, hashes everything for chain of custody, scans content for IOCs, and produces timeline + inventory + IOC report files.
-
-2. **Web tool (`docs/index.html`)**: An interactive analyst workbench. Drop the triage output files in and review them. Filter artifacts. Sort timelines. Triage IOCs. Generate collection commands. Look up paths. Test IOC patterns. Reference the artifact catalog.
-
-Everything runs locally. The web tool is a single static HTML file, no backend, no upload, no telemetry.
-
----
-
-## Quick Start
+One Python file for Windows, macOS and Linux, with no library to install. It needs Python 3.9 or later.
 
 ```bash
-# 1. Run the collection script on a target host
 git clone https://github.com/SiteQ8/LLM-DFIR.git
 cd LLM-DFIR
 python3 scripts/llm_triage.py --output ./evidence
-
-# 2. Open the web tool
-open docs/index.html  # or just visit siteq8.github.io/LLM-DFIR
-
-# 3. Drag the files from ./evidence/ into the Import tab
-#    (timeline.json, iocs.json, evidence_inventory.csv)
 ```
 
----
+| Option | What it does |
+|---|---|
+| `--output` | Folder for the results, named after the time if left out |
+| `--no-content` | Do not search the contents, only list and hash the files |
+| `--list-artifacts` | List the 15 places it looks in, and stop |
 
-## Web Tool Features
+It writes four files:
 
-**Workspace**
-- **Dashboard**: Stats overview, quick start, recent activity
-- **Import Evidence**: Drag-drop triage output files for review (parsed entirely in browser)
-- **Artifacts**: Sortable, filterable, searchable artifact table with detail panel
-- **IOCs**: Severity and category filtered view of detected indicators
-- **Timeline**: Forensic timeline visualization sorted by mtime
+- `timeline.json`, each file by the time it last changed
+- `evidence_inventory.csv`, each file with its size, times and SHA-256
+- `iocs.json`, what was found inside the files
+- `report.html`, the same on one page for a reader
 
-**Tools**
-- **Command Builder**: Generate ready-to-run triage commands for target hosts with options
-- **Path Lookup**: Paste any file path, identify which AI artifact category it belongs to
-- **IOC Scanner**: Paste content, run live IOC pattern detection
-- **Reference**: Browse all 15 artifact types with paths for each OS
+## Read
 
-**Operations**
-- **Playbooks**: IR playbooks for prompt injection, data leakage, supply-chain compromise
-- **Baseline**: 7-point minimum logging configuration
+Open the [workbench](https://siteq8.github.io/LLM-DFIR/), or `docs/index.html` from the clone, and bring the first three files to its Import view. Everything stays in your browser. It opens with a sample case about an invented developer.
 
----
+- **The case**: files, indicators by severity, and a timeline by day. Several cases can be kept, and each can be exported.
+- **On the machine**: the command to run, a path to look up, a text to test against the same patterns.
+- **To read**: sixteen things to look for and how to read each, three playbooks, and what to log beforehand.
 
-## Triage Script
+An account in the workbench is only a name in that browser. Its password keeps the cases of two people apart and does not encrypt them.
 
-Single Python file, no dependencies, works on Python 3.9+.
+## Where it looks
 
-```bash
-python3 scripts/llm_triage.py --help
+| Category | Folders and files |
+|---|---|
+| MCP | `claude_desktop_config.json`, `mcp-server-*.log`, `~/.mcp` |
+| IDE Plugin | `.claude`, `github.copilot`, `Cursor`, `.codeium`, `Windsurf` |
+| Browser AI | Chrome and Firefox profiles |
+| API Client | `.openai`, `.anthropic` |
+| Vector DB | `.chroma`, `faiss` |
+| Model Cache | `huggingface` |
+| Agent Framework | `langchain` |
+| Local LLM | `.ollama` |
+| Shell History | bash, zsh, fish and PowerShell |
 
-  --output PATH       Output directory (default: ./triage_TIMESTAMP)
-  --no-content        Skip content scanning (faster)
-  --list-artifacts    List all 15 artifact categories
-```
+The full paths, and how to read what is in them, are in [taxonomy/ARTIFACTS.md](taxonomy/ARTIFACTS.md).
 
-**Outputs:**
-- `timeline.json`: Sorted forensic timeline (Plaso/Timesketch ready)
-- `evidence_inventory.csv`: Full artifact inventory with SHA-256 hashes
-- `iocs.json`: Files matching IOC patterns
-- `report.html`: Standalone HTML report
+## What it looks for
 
-**IOC patterns detected:**
-- API keys (`sk-*`, `sk-ant-*`, `AIza*`, `pcsk_*`, `hf_*`)
-- LLM API endpoints (OpenAI, Anthropic, Azure, Google, Mistral, Cohere)
-- Prompt injection patterns (ChatML, jailbreaks, ignore-previous)
-- Data exfil indicators (private keys, SSN, CC patterns, sensitive keywords)
+- **Keys**: `sk-`, `sk-proj-`, `sk-ant-`, `AIza`, `pcsk_` and `hf_`
+- **Model services**: the addresses of six of them
+- **Prompt injection**: orders to ignore earlier instructions, chat markers, words of a jailbreak, scripts and shell commands
+- **Sensitive data**: private keys, words such as password and token, card numbers and US social security numbers
 
----
+## Limits
 
-## Artifacts Tracked
+- It copies no file. Preserve the originals before you run it on a machine that matters, because reading a file can change its access time.
+- It looks in the home folder of the user who runs it, and in the default browser profile only.
+- Files over 50 MB are listed without a hash, files over 5 MB are not searched, and a folder with more than 500 files is passed over.
+- A browser profile is listed whole, not only what belongs to chat sites.
+- `iocs.json` holds the first 60 characters of each match, which can be a real key. Handle the results as evidence.
+- A finding is a reason to look, not a conclusion.
 
-| Category | Tools |
-|----------|-------|
-| **IDE Plugin** | GitHub Copilot · Cursor · Claude Code · Codeium/Windsurf |
-| **MCP** | Claude Desktop config · MCP server logs |
-| **Browser AI** | Chrome/Edge LevelDB · Firefox IndexedDB |
-| **API Client** | OpenAI SDK · Anthropic SDK |
-| **Vector DB** | ChromaDB · FAISS |
-| **Model Cache** | HuggingFace |
-| **Agent Framework** | LangChain |
-| **Local LLM** | Ollama |
-| **Shell History** | bash, zsh, fish, PowerShell |
+## Playbooks
 
-Full artifact reference with paths and parsing tips: [`taxonomy/ARTIFACTS.md`](taxonomy/ARTIFACTS.md)
+1. [Instructions hidden in what the model reads](playbooks/01-prompt-injection.md)
+2. [Sensitive data sent to an outside model](playbooks/02-data-leakage.md)
+3. [A poisoned package or server](playbooks/03-supply-chain.md)
 
----
+<!-- about -->
+## The author and the book
 
-## Demo data
+<a href="https://cyberingulf.3li.info/"><img src="docs/about/books-en.webp" width="360" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
 
-Demo data: the results shown here are hardcoded samples that only show how the tool works. Every brand, domain and organisation in them is fictional. This covers the sample evidence in the web tool demo account; your own imports are never sample data.
+LLM-DFIR is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
 
-بيانات تجريبية: النتائج المعروضة هنا عينات ثابتة مضمّنة في الشيفرة لتوضيح طريقة عمل الأداة فقط، وكل العلامات التجارية والنطاقات والجهات الواردة فيها وهمية.
+Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). These files move with every release, so the table of places is corrected here first and the chapter on investigation takes from it what it needs. It adds:
 
-## Author
+- Where an investigator looks for the traces of language models on Windows, macOS and Linux (chapter 19, Security Operations, Threat Intelligence and Incident Response)
+- What to record of language model activity before an incident happens (chapter 19, Security Operations, Threat Intelligence and Incident Response)
+- Three incidents that involve AI, each with its signs, its first steps and how to contain it (chapter 22, Emerging Technologies)
 
-**Ali AlEnezi** · [@SiteQ8](https://github.com/SiteQ8) · [3li.info](https://3li.info)
+The [About page](https://siteq8.github.io/LLM-DFIR/about/) shows where each of these lands in the book.
+
+<br clear="both">
+
+<div dir="rtl">
+
+## عن الأداة والكتاب
+
+<a href="https://gulfcyber.3li.info/"><img src="docs/about/books-ar.webp" width="360" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
+
+&rlm;LLM-DFIR أداة للمحقق الرقمي تجد ما تتركه أدوات النماذج اللغوية في الجهاز من محادثات ومفاتيح وسجلات، ثم ترتبه له في قضية واحدة.
+
+أعدها [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات يقود هندسة الأمن في إحدى كبرى المؤسسات المالية في الكويت، ويرأس لجانا لمخاطر الأمن السيبراني في القطاع المالي في الكويت والخليج العربي.
+
+تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
+
+تتغير أماكن هذه الملفات مع كل إصدار، فيصحح جدول الأماكن هنا أولا ثم يؤخذ منه ما يحتاج إليه فصل التحقيق الرقمي.
+
+- ما ينبغي تسجيله من نشاط النماذج اللغوية قبل وقوع الحادثة (الفصل 14، مراقبة الأمن والعمليات الأمنية)
+- أين يبحث المحقق عن آثار النماذج اللغوية في Windows وmacOS وLinux (الفصل 15، الاستجابة للحوادث والتحقيق الرقمي)
+- ثلاث حوادث تخص الذكاء الاصطناعي، ومع كل منها علاماتها وأولى خطواتها وطريقة احتوائها (الفصل 18، الذكاء الاصطناعي وأمن المعلومات)
+
+في [صفحة عن الأداة](https://siteq8.github.io/LLM-DFIR/about/ar/) موضع كل إضافة من فصول الكتاب.
+
+<br clear="both">
+
+</div>
+<!-- /about -->
+
+## License
+
+MIT. See [LICENSE](LICENSE).

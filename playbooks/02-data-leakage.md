@@ -1,72 +1,55 @@
-# Playbook 2: Sensitive Data Leakage to Third-Party Models
+# Sensitive data sent to an outside model
 
-## Threat Model
+A person sends to a model outside the organisation what should have stayed inside: source code with keys in it, customer records, a database extract, an internal document. It may have been a mistake or not. The data is now in the records of the provider, and outside your rules on where data may be kept.
 
-A user (intentionally or accidentally) sends sensitive data to a third-party LLM API:
-- Source code containing secrets
-- Customer PII pasted into ChatGPT
-- Database dumps shared with Copilot for "help"
-- Internal documents uploaded to Claude.ai
-- API responses containing tokens cached locally
+## Signs
 
-The data is now in the model provider's logs, possibly used for training, and outside your data residency controls.
+| Sign | Where to look |
+|---|---|
+| TLS connections to a model service, such as `api.openai.com` or `api.anthropic.com` | Firewall or proxy |
+| Large requests to it | Network records |
+| Keys or customer data in stored conversations | The browser profile |
+| Customer data in the storage of an editor | `state.vscdb` |
+| `BEGIN PRIVATE KEY` in the log of an assistant | `iocs.json` |
+| Card or identity numbers in a conversation | `iocs.json` |
 
-## Indicators
+## First steps
 
-| Indicator | Where to look |
-|-----------|---------------|
-| Outbound TLS to `api.openai.com`, `api.anthropic.com` | Firewall/proxy logs |
-| Large request bodies to LLM APIs | Network monitoring |
-| API keys in ChatGPT/Claude conversation history | Browser leveldb |
-| Customer data in Copilot suggestion logs | `state.vscdb` |
-| `BEGIN PRIVATE KEY` strings in IDE plugin logs | Content scan |
-| SSN/credit card patterns in chat history | Regex sweep |
+### 1. Find what was sent
 
-## Triage Steps
-
-### 1. Identify What Was Sent
 ```bash
-# Run triage with content scanning enabled (default)
-python3 llm_triage.py --output ./evidence
+python3 scripts/llm_triage.py --output ./evidence
 
-# Review the iocs.json — it flags:
-#   - API keys (sk-, sk-ant-, AIza, etc.)
-#   - Private keys
-#   - SSN patterns
-#   - Credit card patterns
-cat ./evidence/iocs.json | jq '.findings[] | select(.findings.exfil)'
+# files with keys or sensitive data in them
+jq '.findings[] | select(.findings.api_keys or .findings.exfil)' ./evidence/iocs.json
 ```
 
-### 2. Determine Volume and Timing
+### 2. Find when, and with which tool
+
 ```bash
-# Sort timeline by tool to see what data hit which model
-cat ./evidence/timeline.json | jq '.timeline[] | select(.tool | contains("Copilot"))'
+jq '.timeline[] | select(.category == "IDE Plugin")' ./evidence/timeline.json
 ```
 
-### 3. Check Browser History
-Browser-based AI tools (`chat.openai.com`, `claude.ai`, `gemini.google.com`) cache conversations in IndexedDB and LocalStorage. Use:
-- `python3 -m ccl_chromium_reader` for Chrome
-- SQLite browser for Firefox `webappsstore.sqlite`
+### 3. Read the browser
 
-Search for sensitive keywords in the cached conversation content.
+Chat sites keep parts of a conversation in the browser. Work on a copy of the profile, with `ccl_chromium_reader` for Chrome and an SQLite reader for Firefox, and search it for the words that matter in the case.
 
-### 4. Identify the User
-- Match the artifact path's user directory to the employee
-- Check IDE plugin telemetry for the GitHub account associated with Copilot
-- Cross-reference with SSO logs for ChatGPT/Claude.ai sign-in events
+### 4. Find who
 
-## Containment
+- The path of a file names the user of the machine.
+- The settings of an assistant name the account it was signed in with.
+- The sign-in records show when that account was used.
 
-1. **Rotate credentials** found in leaked content (API keys, passwords, certificates)
-2. **Notify legal/privacy team** if PII or regulated data was sent
-3. **Submit data deletion requests** to the model provider (OpenAI, Anthropic both honor these for API/business tier)
-4. **Quarantine the affected workstation** if leakage was systematic
-5. **Force-rotate any tokens** found in the user's IDE plugin storage
+## Contain
 
-## Detection Going Forward
+1. Change what leaked, keys first.
+2. Tell the legal and privacy teams if personal or regulated data was sent.
+3. Ask the provider to delete the data, under the contract you have with it.
+4. Isolate the machine if it happened more than once.
+5. Replace the tokens kept by the editor.
 
-- **DLP at egress:** Block patterns matching API keys, PII, source code from going to LLM API endpoints
-- **Browser controls:** Block or sandbox `chat.openai.com`, `claude.ai`, etc., on corporate devices
-- **Approved AI gateway:** Force all LLM traffic through a corporate proxy with logging and redaction (e.g., LiteLLM proxy, Portkey)
-- **CASB integration:** Monitor SaaS LLM usage
-- **Log everything:** Every prompt, every response, every embedding query through corporate AI platforms
+## Afterwards
+
+- Offer an approved service that keeps its data where your rules require, and send the traffic to models through one gateway that records it.
+- Stop keys and personal data at the way out.
+- Tell people what may be pasted into an outside model, with examples from their own work.
