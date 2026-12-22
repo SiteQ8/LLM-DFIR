@@ -11,7 +11,7 @@ for keys, addresses of model services, signs of prompt injection and sensitive d
 file: preserve the originals before you run it on a machine that matters.
 
 Output: timeline.json, evidence_inventory.csv, iocs.json when something was found inside the files,
-and report.html
+and report.html. What was too large for it to look into is named in the report.
 
 Usage:
   python3 llm_triage.py [--output ./evidence] [--no-content] [--list-artifacts]
@@ -26,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 
 VERSION = "1.0"
-BANNER = f"LLM-DFIR triage {VERSION}\nFor authorised incident response only. The output can hold keys and personal data, so keep it as evidence.\n"
+BANNER = f"LLM-DFIR triage {VERSION}\nFor authorised incident response only.\nThe output can hold keys and personal data, so keep it as evidence.\n"
 
 # Where it looks. The same places are described in taxonomy/ARTIFACTS.md
 
@@ -382,6 +382,11 @@ LLM_PATTERNS = {
     ]
 }
 
+# What is too large for it. An investigator has to know, so all of it is named in the report
+MANY = 500                 # files in one folder: more than this and the folder is passed over
+HASHED = 50 * 1024 * 1024  # a file of this size and more is listed without a hash
+SEARCHED = 5 * 1024 * 1024 # a file of this size and more is not searched
+
 # How the systems are written for a reader
 SYSTEMS = {"windows": "Windows", "macos": "macOS", "linux": "Linux"}
 
@@ -422,7 +427,7 @@ def hash_file(filepath):
     except:
         return None
 
-def scan_content_for_iocs(filepath, max_size=5*1024*1024):
+def scan_content_for_iocs(filepath, max_size=SEARCHED):
     """Searches the contents of one file with the patterns above."""
     try:
         if os.path.getsize(filepath) > max_size:
@@ -464,6 +469,7 @@ def collect_artifacts(output_dir, scan_content=True):
     inventory = []
     findings = []
     iocs = []
+    left_out = []
     
     print(f"[+] Looking in {len(ARTIFACT_LOCATIONS)} places...\n")
     
@@ -478,25 +484,33 @@ def collect_artifacts(output_dir, scan_content=True):
             for match in matches:
                 if os.path.isdir(match):
                     for root, dirs, files in os.walk(match):
-                        # a folder with this many files is passed over
-                        if len(files) > 500:
+                        if len(files) > MANY:
+                            print(f"  [{artifact['category']:15s}] {root}")
+                            leave_out(left_out, root, f"{len(files)} files in one folder, passed over")
                             continue
                         for fname in files:
                             full_path = os.path.join(root, fname)
-                            process_file(full_path, artifact_id, artifact, timeline, inventory, findings, iocs, scan_content)
+                            process_file(full_path, artifact_id, artifact, timeline, inventory, findings, iocs, scan_content, left_out)
                 else:
-                    process_file(match, artifact_id, artifact, timeline, inventory, findings, iocs, scan_content)
+                    process_file(match, artifact_id, artifact, timeline, inventory, findings, iocs, scan_content, left_out)
     
     print(f"\n[+] What was found:")
     print(f"    Files: {len(inventory)}")
     print(f"    Events in the timeline: {len(timeline)}")
     print(f"    Files with a finding: {len(iocs)}")
+    if left_out:
+        print(f"    Too large, look at them yourself: {len(left_out)}")
     
-    save_outputs(output_dir, timeline, inventory, iocs, os_type, scan_content)
+    save_outputs(output_dir, timeline, inventory, iocs, os_type, scan_content, left_out)
     
-    return {"timeline": timeline, "inventory": inventory, "iocs": iocs}
+    return {"timeline": timeline, "inventory": inventory, "iocs": iocs, "left_out": left_out}
 
-def process_file(filepath, artifact_id, artifact, timeline, inventory, findings, iocs, scan_content):
+def leave_out(left_out, path, reason):
+    """Notes a file or a folder that is too large, for the screen and for the report."""
+    left_out.append({"path": path, "reason": reason})
+    print(f"      [!] {reason}")
+
+def process_file(filepath, artifact_id, artifact, timeline, inventory, findings, iocs, scan_content, left_out):
     if not os.path.exists(filepath) or not os.path.isfile(filepath):
         return
     
@@ -515,8 +529,7 @@ def process_file(filepath, artifact_id, artifact, timeline, inventory, findings,
         "evidence_value": artifact["evidence_value"]
     }
     
-    # files of 50 MB and more are listed without a hash
-    if meta["size_bytes"] < 50*1024*1024:
+    if meta["size_bytes"] < HASHED:
         entry["sha256"] = hash_file(filepath)
     
     inventory.append(entry)
@@ -531,8 +544,10 @@ def process_file(filepath, artifact_id, artifact, timeline, inventory, findings,
     
     print(f"  [{artifact['category']:15s}] {filepath}")
     
-    # files of 5 MB and more are not searched
-    if scan_content and meta["size_bytes"] < 5*1024*1024:
+    not_done = ["not hashed"] * (meta["size_bytes"] >= HASHED) + ["not searched"] * (scan_content and meta["size_bytes"] >= SEARCHED)
+    if not_done:
+        leave_out(left_out, filepath, f"{meta['size_bytes'] / 1048576:.1f} MB, {' and '.join(not_done)}")
+    elif scan_content:
         ioc_findings = scan_content_for_iocs(filepath)
         if ioc_findings and not ioc_findings.get("error"):
             iocs.append({
@@ -544,7 +559,7 @@ def process_file(filepath, artifact_id, artifact, timeline, inventory, findings,
                 for item in items:
                     print(f"      [!] {item['type']}, " + ("once" if item["count"] == 1 else f"{item['count']} times"))
 
-def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True):
+def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True, left_out=()):
     written = ["timeline.json"]
     
     timeline_sorted = sorted(timeline, key=lambda x: x["timestamp"], reverse=True)
@@ -556,7 +571,8 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True):
                 "host": platform.node(),
                 "user": getpass.getuser(),
                 "os": os_type,
-                "platform": platform.platform()
+                "platform": platform.platform(),
+                "left_out": list(left_out)
             },
             "timeline": timeline_sorted
         }, f, indent=2, default=str)
@@ -578,7 +594,7 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True):
                 "findings": iocs
             }, f, indent=2)
     
-    generate_html_report(output_dir, timeline_sorted, inventory, iocs, os_type, searched)
+    generate_html_report(output_dir, timeline_sorted, inventory, iocs, os_type, searched, left_out)
     written.append("report.html")
     
     print(f"\n[+] Outputs saved:")
@@ -620,7 +636,7 @@ td[data-l]::before{content:attr(data-l) ": ";color:var(--soft)}
 @media print{tr{break-inside:avoid}}
 """
 
-def generate_html_report(output_dir, timeline, inventory, iocs, os_type, searched=True):
+def generate_html_report(output_dir, timeline, inventory, iocs, os_type, searched=True, left_out=()):
     """The report. Paths and names come from the machine under investigation, so all of them are escaped."""
     counts = {}
     for entry in inventory:
@@ -637,6 +653,9 @@ def generate_html_report(output_dir, timeline, inventory, iocs, os_type, searche
     nothing = "No file was found in the places it looks in." if not inventory else "Nothing found in the files that were searched." if searched else "The contents were not searched."
     lists = f"""<section><h2>{changes}</h2><table><thead><tr><th>Changed</th><th>Tool</th><th>File</th></tr></thead><tbody>{recent}</tbody></table></section>
 <section><h2>Files by category</h2><table><thead><tr><th>Category</th><th>Files</th></tr></thead><tbody>{by_cat}</tbody></table></section>""" if inventory else ""
+    missed = rows([(' class="path"', x["path"]), ("", x["reason"])] for x in left_out)
+    missed = f"""<section><h2>Too large to look into</h2><p>Look at these yourself.</p><table><thead><tr><th>File or folder</th><th>Why</th></tr></thead><tbody>{missed}</tbody></table></section>
+""" if missed else ""
     full = " The full list is in evidence_inventory.csv." if inventory else ""
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -647,7 +666,7 @@ def generate_html_report(output_dir, timeline, inventory, iocs, os_type, searche
 <main class="wrap">
 <dl class="sum"><div><dt>Files found</dt><dd>{len(inventory)}</dd></div><div><dt>Files with a finding</dt><dd>{len(iocs)}</dd></div><div><dt>Categories</dt><dd>{len(counts)}</dd></div></dl>
 <section><h2>Findings</h2>{f'<table><thead><tr><th>What was found</th><th>Times</th><th>Tool</th><th>File</th></tr></thead><tbody>{found}</tbody></table>' if found else f'<p>{nothing}</p>'}</section>
-{lists}
+{missed}{lists}
 </main>
 <footer class="wrap"><p>LLM-DFIR {VERSION}. A finding is a reason to look, not a conclusion.{full}</p></footer>
 </body></html>"""

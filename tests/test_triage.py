@@ -12,9 +12,11 @@ SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 
 @unittest.skipIf(os.name == "nt", "the home folder is set with HOME")
 class Outputs(unittest.TestCase):
-    def triage(self, history, *options):
+    def triage(self, history, *options, more=None):
         """Runs the script for a home that holds one shell history, and returns what it printed and what it wrote."""
         with tempfile.TemporaryDirectory() as home:
+            if more:
+                more(home)
             if history is not None:
                 with open(os.path.join(home, ".bash_history"), "w", encoding="utf-8") as f:
                     f.write(history)
@@ -24,6 +26,7 @@ class Outputs(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             with open(os.path.join(out, "report.html"), encoding="utf-8") as f:
                 report = f.read()
+            self.said = run.stdout
             named = re.findall(re.escape(out) + r"/(\S+)", run.stdout.split("Outputs saved:")[1].split("Done.")[0])
             return named, sorted(os.listdir(out)), report
 
@@ -45,6 +48,23 @@ class Outputs(unittest.TestCase):
         self.assertNotIn("evidence_inventory.csv", written)
         self.assertNotIn("evidence_inventory.csv", report)
         self.assertIn("No file was found in the places it looks in.", report)
+
+    def test_what_is_too_large_is_named(self):
+        def more(home):
+            many = os.path.join(home, ".ollama", "many")
+            os.makedirs(many)
+            for i in range(501):
+                open(os.path.join(many, str(i)), "w").close()
+            os.makedirs(os.path.join(home, ".claude"))
+            for name, size in (("long.jsonl", 6), ("huge.jsonl", 60)):
+                with open(os.path.join(home, ".claude", name), "wb") as f:
+                    f.truncate(size * 1024 * 1024)
+        _, _, report = self.triage("ls\n", more=more)
+        for name, reason in (("many", "501 files in one folder, passed over"), ("long.jsonl", "6.0 MB, not searched"), ("huge.jsonl", "60.0 MB, not hashed and not searched")):
+            self.assertRegex(report, name + "</td><td>" + reason)
+            self.assertRegex(self.said, name + r"\n +\[!\] " + reason)
+        self.assertIn("Too large, look at them yourself: 3", self.said)
+        self.assertNotIn("Too large", self.triage("ls\n")[2])
 
 
 if __name__ == "__main__":

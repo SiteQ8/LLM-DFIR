@@ -75,7 +75,7 @@ MCP is the Model Context Protocol, by which a model is given the tools of a serv
 
 - It copies no file. Preserve the originals before you run it on a machine that matters, because reading a file can change its access time.
 - It covers the user who runs it, with the default profile of Chrome and every profile of Firefox.
-- Files over 50 MB are listed without a hash, files over 5 MB are not searched, and a folder with more than 500 files is passed over.
+- Files of 50 MB and more are listed without a hash, files of 5 MB and more are not searched, and a folder with more than 500 files is passed over. The report names each of them.
 - On macOS and Windows two of its places share a folder, so some files are listed twice.
 - A browser profile is listed whole, not only what belongs to chat sites.
 - `iocs.json` holds the first 60 characters of each match, which can be a real key. Handle the results as evidence.
