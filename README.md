@@ -97,7 +97,7 @@ The full paths, and how to read what is in them, are in [taxonomy/ARTIFACTS.md](
 
 LLM-DFIR is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
 
-Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). These files move with every release, so the table of places is corrected here first and the chapter on investigation takes from it what it needs. It adds:
+Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). The files of language model tools move from one release to the next. The chapter on incident response takes their present places from the table in the tool. It adds:
 
 - Where an investigator looks for the traces of language models on Windows, macOS and Linux (chapter 19, Security Operations, Threat Intelligence and Incident Response)
 - What to record of language model activity before an incident happens (chapter 19, Security Operations, Threat Intelligence and Incident Response)
@@ -119,11 +119,11 @@ The [About page](https://siteq8.github.io/LLM-DFIR/about/) shows where each of t
 
 تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
 
-تتغير أماكن هذه الملفات مع كل إصدار، فيصحح جدول الأماكن هنا أولا ثم يؤخذ منه ما يحتاج إليه فصل التحقيق الرقمي.
+تنتقل ملفات أدوات النماذج اللغوية من مكان إلى آخر مع كل إصدار، ومن جدول الأماكن في الأداة يأخذ فصل التحقيق الرقمي مواضعها الحالية.
 
 - ما ينبغي تسجيله من نشاط النماذج اللغوية قبل وقوع الحادثة (الفصل 14، مراقبة الأمن والعمليات الأمنية)
-- أين يبحث المحقق عن آثار النماذج اللغوية في Windows وmacOS وLinux (الفصل 15، الاستجابة للحوادث والتحقيق الرقمي)
-- ثلاث حوادث تخص الذكاء الاصطناعي، ومع كل منها علاماتها وأولى خطواتها وطريقة احتوائها (الفصل 18، الذكاء الاصطناعي وأمن المعلومات)
+- أين يبحث المحقق عن آثار النماذج اللغوية في أنظمة ويندوز وmacOS ولينكس (الفصل 15، الاستجابة للحوادث والتحقيق الرقمي)
+- ثلاث حوادث في الذكاء الاصطناعي بعلاماتها وأولى خطواتها وطريقة احتوائها (الفصل 18، الذكاء الاصطناعي وأمن المعلومات)
 
 في [صفحة عن الأداة](https://siteq8.github.io/LLM-DFIR/about/ar/) موضع كل إضافة من فصول الكتاب.
 
