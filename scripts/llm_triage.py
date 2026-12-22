@@ -1,40 +1,31 @@
 #!/usr/bin/env python3
 """
-LLM-DFIR Triage Tool
-Collects LLM-era forensic artifacts from Windows, macOS, and Linux endpoints
-into a single timeline-ready output.
+LLM-DFIR triage: finds the files that tools built on language models leave on a machine.
 
-Artifacts collected:
-  • IDE plugin telemetry (GitHub Copilot, Cursor, Claude Code, Codeium)
-  • MCP server transcripts and config
-  • Browser-based AI assistant residue (ChatGPT, Claude, Gemini, Copilot)
-  • API call logs (OpenAI, Anthropic, Google, Azure OpenAI)
-  • Vector DB query history (Chroma, Pinecone, Weaviate, FAISS)
-  • Embedding caches
-  • Tool-use traces and agent execution logs
-  • Shell history references to LLM tools
+It looks in 15 places in the home folder of the user who runs it, on Windows, macOS and Linux:
+editor assistants, MCP clients and their logs, browser profiles, API clients, vector databases,
+model caches, agent frameworks, local models and the shell history.
 
-Output: JSON timeline + CSV evidence inventory + HTML report
+For each file it writes the path, the size, the times and the SHA-256, and it searches the contents
+for keys, addresses of model services, signs of prompt injection and sensitive data. It copies no
+file: preserve the originals before you run it on a machine that matters.
+
+Output: timeline.json, evidence_inventory.csv, iocs.json and report.html
 
 Usage:
-  python3 llm_triage.py [--output ./triage] [--no-content] [--json] [--html]
+  python3 llm_triage.py [--output ./evidence] [--no-content] [--list-artifacts]
 
 Author: Ali AlEnezi (@SiteQ8)
-License: MIT - For authorized incident response only
+License: MIT. For authorised incident response only.
 """
 
 import os, sys, json, hashlib, platform, getpass, glob, csv, argparse, re
+from html import escape
 from datetime import datetime
 from pathlib import Path
 
 VERSION = "1.0"
-BANNER = f"""
-╔═══════════════════════════════════════════════════════════╗
-║  LLM-DFIR Triage Tool v{VERSION}                                ║
-║  Forensic collection for LLM-era artifacts                ║
-║  Ali AlEnezi (@SiteQ8)                                    ║
-╚═══════════════════════════════════════════════════════════╝
-"""
+BANNER = f"LLM-DFIR triage {VERSION}\nFor authorised incident response only. The output can hold keys and personal data, so keep it as evidence.\n"
 
 # ═══ ARTIFACT TAXONOMY ═══
 
@@ -42,7 +33,7 @@ ARTIFACT_LOCATIONS = {
     # ═══ IDE PLUGIN TELEMETRY ═══
     "github_copilot": {
         "category": "IDE Plugin",
-        "tool": "GitHub Copilot",
+        "tool": "github.copilot",
         "windows": [
             r"%APPDATA%\Code\User\globalStorage\github.copilot",
             r"%APPDATA%\Code\User\globalStorage\github.copilot-chat",
@@ -63,7 +54,7 @@ ARTIFACT_LOCATIONS = {
             "~/.config/github-copilot",
         ],
         "files_of_interest": ["state.vscdb", "*.json", "*.log", "hosts.json"],
-        "evidence_value": "Suggestion history, conversation logs, file context sent to model"
+        "evidence_value": "Suggestions, conversations and the parts of files sent to the model"
     },
     "cursor_ide": {
         "category": "IDE Plugin",
@@ -85,11 +76,11 @@ ARTIFACT_LOCATIONS = {
             "~/.config/Cursor/logs",
         ],
         "files_of_interest": ["state.vscdb", "*.json", "*.log"],
-        "evidence_value": "Chat history, codebase indexing data, model interactions"
+        "evidence_value": "Conversations, the list of indexed files and what was sent from them"
     },
     "claude_code": {
         "category": "IDE Plugin",
-        "tool": "Claude Code",
+        "tool": ".claude",
         "windows": [
             r"%USERPROFILE%\.claude",
             r"%APPDATA%\Claude",
@@ -105,11 +96,11 @@ ARTIFACT_LOCATIONS = {
             "~/.config/claude",
         ],
         "files_of_interest": ["*.json", "*.jsonl", "*.log", "history*", "session*"],
-        "evidence_value": "Tool use traces, file edits, bash commands executed by agent"
+        "evidence_value": "The files an agent read or changed and the commands it ran"
     },
     "codeium": {
         "category": "IDE Plugin",
-        "tool": "Codeium / Windsurf",
+        "tool": ".codeium, Windsurf",
         "windows": [
             r"%USERPROFILE%\.codeium",
             r"%APPDATA%\Windsurf",
@@ -126,13 +117,13 @@ ARTIFACT_LOCATIONS = {
             "~/.config/Code/User/globalStorage/codeium.codeium",
         ],
         "files_of_interest": ["*.json", "*.log", "language_server*"],
-        "evidence_value": "Code completions, indexed repos, telemetry"
+        "evidence_value": "Completions and the list of indexed projects"
     },
 
     # ═══ MCP SERVER ARTIFACTS ═══
     "mcp_servers": {
         "category": "MCP",
-        "tool": "Model Context Protocol",
+        "tool": "MCP client",
         "windows": [
             r"%USERPROFILE%\.config\Claude\claude_desktop_config.json",
             r"%APPDATA%\Claude\claude_desktop_config.json",
@@ -151,13 +142,13 @@ ARTIFACT_LOCATIONS = {
             "~/.mcp",
         ],
         "files_of_interest": ["claude_desktop_config.json", "mcp-server-*.log", "*.jsonl"],
-        "evidence_value": "MCP server config (which tools are available!), tool invocations, transcripts"
+        "evidence_value": "The servers an agent could use, what each could reach and what it was asked to do"
     },
 
     # ═══ BROWSER AI ASSISTANTS ═══
     "browser_ai_chrome": {
         "category": "Browser AI",
-        "tool": "Chrome AI Extensions",
+        "tool": "Chrome profile",
         "windows": [
             r"%LOCALAPPDATA%\Google\Chrome\User Data\Default\Local Storage\leveldb",
             r"%LOCALAPPDATA%\Google\Chrome\User Data\Default\IndexedDB",
@@ -175,11 +166,11 @@ ARTIFACT_LOCATIONS = {
             "~/.config/google-chrome/Default/Extensions",
         ],
         "files_of_interest": ["*.ldb", "*.log", "MANIFEST*"],
-        "evidence_value": "ChatGPT/Claude/Gemini conversation cache, extension state, session data"
+        "evidence_value": "Stored sessions of chat sites, with parts of conversations, and the installed extensions"
     },
     "browser_ai_firefox": {
         "category": "Browser AI",
-        "tool": "Firefox AI",
+        "tool": "Firefox profile",
         "windows": [
             r"%APPDATA%\Mozilla\Firefox\Profiles\*\storage\default",
             r"%APPDATA%\Mozilla\Firefox\Profiles\*\extensions",
@@ -193,13 +184,13 @@ ARTIFACT_LOCATIONS = {
             "~/.mozilla/firefox/*/extensions",
         ],
         "files_of_interest": ["*.sqlite", "*.json"],
-        "evidence_value": "Browser-based AI assistant residue, cached conversations"
+        "evidence_value": "Stored conversations of chat sites, and the installed extensions"
     },
 
     # ═══ API CLIENT ARTIFACTS ═══
     "openai_cli": {
         "category": "API Client",
-        "tool": "OpenAI CLI/SDK",
+        "tool": ".openai",
         "windows": [
             r"%USERPROFILE%\.openai",
             r"%USERPROFILE%\.cache\openai",
@@ -216,11 +207,11 @@ ARTIFACT_LOCATIONS = {
             "~/.config/openai",
         ],
         "files_of_interest": ["config", "*.json", "*.log", "history"],
-        "evidence_value": "API keys, usage history, cached responses"
+        "evidence_value": "Keys, and at times stored requests and answers"
     },
     "anthropic_cli": {
         "category": "API Client",
-        "tool": "Anthropic SDK",
+        "tool": ".anthropic",
         "windows": [
             r"%USERPROFILE%\.anthropic",
             r"%USERPROFILE%\.cache\anthropic",
@@ -234,13 +225,13 @@ ARTIFACT_LOCATIONS = {
             "~/.cache/anthropic",
         ],
         "files_of_interest": ["*.json", "*.log"],
-        "evidence_value": "Anthropic API usage, cached prompts/responses"
+        "evidence_value": "Keys, and at times stored requests and answers"
     },
 
     # ═══ VECTOR DATABASES ═══
     "chromadb": {
         "category": "Vector DB",
-        "tool": "ChromaDB",
+        "tool": ".chroma",
         "windows": [
             r"%USERPROFILE%\.chroma",
             r"%USERPROFILE%\chroma",
@@ -257,11 +248,11 @@ ARTIFACT_LOCATIONS = {
             "/var/lib/chroma",
         ],
         "files_of_interest": ["chroma.sqlite3", "*.parquet", "*.bin"],
-        "evidence_value": "Embedding queries, indexed documents, semantic search history"
+        "evidence_value": "The text of the documents that were indexed"
     },
     "faiss_index": {
         "category": "Vector DB",
-        "tool": "FAISS Index Files",
+        "tool": "faiss",
         "windows": [
             r"%USERPROFILE%\.cache\faiss",
             r"%TEMP%\faiss*",
@@ -275,11 +266,11 @@ ARTIFACT_LOCATIONS = {
             "/tmp/faiss*",
         ],
         "files_of_interest": ["*.faiss", "*.index", "*.pkl"],
-        "evidence_value": "Local embedding indices, semantic search caches"
+        "evidence_value": "Indexed text, kept beside its vectors"
     },
     "huggingface": {
         "category": "Model Cache",
-        "tool": "HuggingFace Cache",
+        "tool": "huggingface",
         "windows": [
             r"%USERPROFILE%\.cache\huggingface",
         ],
@@ -291,13 +282,13 @@ ARTIFACT_LOCATIONS = {
             "~/.cache/huggingface",
         ],
         "files_of_interest": ["*.json", "tokenizer*", "config.json"],
-        "evidence_value": "Downloaded models, embedding caches, tokenizers"
+        "evidence_value": "The models downloaded to this machine, and at times an access token"
     },
 
     # ═══ AGENT FRAMEWORKS ═══
     "langchain": {
         "category": "Agent Framework",
-        "tool": "LangChain",
+        "tool": "langchain",
         "windows": [
             r"%USERPROFILE%\.cache\langchain",
             r"%TEMP%\langchain*",
@@ -311,11 +302,11 @@ ARTIFACT_LOCATIONS = {
             "/tmp/langchain*",
         ],
         "files_of_interest": ["*.json", "*.pkl", "*.db"],
-        "evidence_value": "Agent traces, tool invocations, chain execution history"
+        "evidence_value": "Requests and answers kept by an agent framework"
     },
     "ollama": {
         "category": "Local LLM",
-        "tool": "Ollama",
+        "tool": ".ollama",
         "windows": [
             r"%USERPROFILE%\.ollama",
             r"%LOCALAPPDATA%\Ollama",
@@ -329,13 +320,13 @@ ARTIFACT_LOCATIONS = {
             "/usr/share/ollama",
         ],
         "files_of_interest": ["history", "*.json", "*.log", "models/*"],
-        "evidence_value": "Local model usage, prompt history, model files"
+        "evidence_value": "What was typed to a local model, and the models on this machine"
     },
 
     # ═══ SHELL HISTORY ═══
     "shell_history": {
         "category": "Shell History",
-        "tool": "Shell History (LLM tool usage)",
+        "tool": "Shell history",
         "windows": [
             r"%USERPROFILE%\.bash_history",
             r"%USERPROFILE%\AppData\Roaming\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt",
@@ -351,7 +342,7 @@ ARTIFACT_LOCATIONS = {
             "~/.local/share/fish/fish_history",
         ],
         "files_of_interest": [".bash_history", ".zsh_history", "ConsoleHost_history.txt"],
-        "evidence_value": "Commands invoking openai/anthropic/claude/llm CLI tools, curl to API endpoints"
+        "evidence_value": "Keys typed on the command line, and when a tool or a server was installed"
     },
 }
 
@@ -359,33 +350,34 @@ ARTIFACT_LOCATIONS = {
 
 LLM_PATTERNS = {
     "api_keys": [
-        (r"sk-[a-zA-Z0-9]{20,}", "OpenAI API Key"),
-        (r"sk-ant-[a-zA-Z0-9-]{20,}", "Anthropic API Key"),
-        (r"AIza[0-9A-Za-z\-_]{35}", "Google API Key"),
-        (r"pcsk_[a-zA-Z0-9_]{20,}", "Pinecone API Key"),
-        (r"hf_[a-zA-Z0-9]{30,}", "HuggingFace Token"),
+        (r"sk-[a-zA-Z0-9]{20,}", "API key, sk-"),
+        (r"sk-proj-[a-zA-Z0-9_-]{20,}", "API key, sk-proj-"),
+        (r"sk-ant-[a-zA-Z0-9_-]{20,}", "API key, sk-ant-"),
+        (r"AIza[0-9A-Za-z\-_]{35}", "API key, AIza"),
+        (r"pcsk_[a-zA-Z0-9_]{20,}", "API key, pcsk_"),
+        (r"hf_[a-zA-Z0-9]{30,}", "Access token, hf_"),
     ],
     "api_endpoints": [
-        (r"api\.openai\.com", "OpenAI API"),
-        (r"api\.anthropic\.com", "Anthropic API"),
-        (r"generativelanguage\.googleapis\.com", "Google Gemini API"),
-        (r"\.openai\.azure\.com", "Azure OpenAI"),
-        (r"api\.cohere\.ai", "Cohere API"),
-        (r"api\.mistral\.ai", "Mistral API"),
+        (r"api\.openai\.com", "api.openai.com"),
+        (r"api\.anthropic\.com", "api.anthropic.com"),
+        (r"generativelanguage\.googleapis\.com", "generativelanguage.googleapis.com"),
+        (r"\.openai\.azure\.com", "openai.azure.com"),
+        (r"api\.cohere\.ai", "api.cohere.ai"),
+        (r"api\.mistral\.ai", "api.mistral.ai"),
     ],
     "prompt_injection_indicators": [
-        (r"ignore (previous|all) (instructions|prompts)", "Classic prompt injection"),
-        (r"system:?\s*you are", "System prompt override attempt"),
-        (r"<\|im_start\|>", "ChatML delimiter injection"),
-        (r"DAN mode|jailbreak|developer mode", "Jailbreak attempt"),
-        (r"<script>|javascript:|data:text/html", "XSS via prompt injection"),
-        (r"```bash\s+rm -rf|curl.*\|\s*(bash|sh)", "Code execution via prompt"),
+        (r"ignore (previous|all) (instructions|prompts)", "Order to ignore earlier instructions"),
+        (r"system:?\s*you are", "Attempt to replace the system prompt"),
+        (r"<\|im_start\|>", "Chat marker, im_start"),
+        (r"DAN mode|jailbreak|developer mode", "Words of a jailbreak"),
+        (r"<script>|javascript:|data:text/html", "Script inside a prompt"),
+        (r"```bash\s+rm -rf|curl.*\|\s*(bash|sh)", "Shell command inside a prompt"),
     ],
     "data_exfil_indicators": [
-        (r"(password|secret|token|api[_-]?key|credential)", "Sensitive keyword in prompt"),
-        (r"BEGIN (RSA |DSA |EC |OPENSSH )?PRIVATE KEY", "Private key in prompt"),
-        (r"\b\d{3}-\d{2}-\d{4}\b", "SSN pattern"),
-        (r"\b4\d{3}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", "Credit card pattern"),
+        (r"(password|secret|token|api[_-]?key|credential)", "Word such as password or token"),
+        (r"BEGIN (RSA |DSA |EC |OPENSSH )?PRIVATE KEY", "Private key"),
+        (r"\b\d{3}-\d{2}-\d{4}\b", "Pattern of a US social security number"),
+        (r"\b4\d{3}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", "Pattern of a card number"),
     ]
 }
 
@@ -443,12 +435,12 @@ def scan_content_for_iocs(filepath, max_size=5*1024*1024):
                    "prompt_injection_indicators": "injection",
                    "data_exfil_indicators": "exfil"}[category]
             for pattern, label in patterns:
-                matches = re.findall(pattern, content, re.IGNORECASE)
+                matches = [m.group(0) for m in re.finditer(pattern, content, re.IGNORECASE)]
                 if matches:
                     findings[key].append({
                         "type": label,
                         "count": len(matches),
-                        "sample": matches[0][:60] if matches else None
+                        "sample": matches[0][:60]
                     })
         
         # Filter empty
@@ -555,7 +547,7 @@ def process_file(filepath, artifact_id, artifact, timeline, inventory, findings,
 def save_outputs(output_dir, timeline, inventory, iocs, os_type):
     # JSON timeline
     timeline_sorted = sorted(timeline, key=lambda x: x["timestamp"], reverse=True)
-    with open(f"{output_dir}/timeline.json", "w") as f:
+    with open(f"{output_dir}/timeline.json", "w", encoding="utf-8") as f:
         json.dump({
             "metadata": {
                 "tool": f"LLM-DFIR Triage v{VERSION}",
@@ -570,7 +562,7 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type):
     
     # Evidence inventory CSV
     if inventory:
-        with open(f"{output_dir}/evidence_inventory.csv", "w", newline="") as f:
+        with open(f"{output_dir}/evidence_inventory.csv", "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=["artifact_id", "tool", "category", "path", "size_bytes", "modified", "accessed", "sha256", "evidence_value"])
             writer.writeheader()
             for entry in inventory:
@@ -578,7 +570,7 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type):
     
     # IOCs JSON
     if iocs:
-        with open(f"{output_dir}/iocs.json", "w") as f:
+        with open(f"{output_dir}/iocs.json", "w", encoding="utf-8") as f:
             json.dump({
                 "scan_time": datetime.now().isoformat(),
                 "total_files_with_iocs": len(iocs),
@@ -594,91 +586,88 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type):
     print(f"    {output_dir}/iocs.json")
     print(f"    {output_dir}/report.html")
 
+REPORT_CSS = """
+:root{--paper:#f7f6fa;--card:#fdfdfe;--ink:#1b1530;--soft:#575070;--line:#d9d5e4;--indigo:#2a1e5c;--on:#f7f6fa;--alert:#a11d3f}
+*{box-sizing:border-box}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,p,dl,dd{margin:0}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header{background:var(--indigo);color:var(--on);padding:36px 0}
+h1{font-size:30px;line-height:1.3;font-weight:600}
+header p{margin-top:8px;overflow-wrap:anywhere}
+.sum{display:flex;flex-wrap:wrap;gap:16px 56px;padding:28px 0;border-bottom:1px solid var(--line)}
+.sum dt{font-size:15px;color:var(--soft)}
+.sum dd{font-size:30px;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}
+section{padding:32px 0;border-bottom:1px solid var(--line)}
+h2{font-size:20px;line-height:1.4;font-weight:600;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:10px 16px 10px 0;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{border:0;padding-top:0;font-weight:400;color:var(--soft)}
+td{overflow-wrap:anywhere}
+.path,.when{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+.when{white-space:nowrap}
+.alert{color:var(--alert);font-weight:600}
+footer{padding:28px 0 48px;color:var(--soft);font-size:15px}
+@media print{tr{break-inside:avoid}}
+"""
+
 def generate_html_report(output_dir, timeline, inventory, iocs, os_type):
-    cat_counts = {}
+    """The report. Paths and names come from the machine under investigation, so all of them are escaped."""
+    counts = {}
     for entry in inventory:
         cat = entry.get("category", "Unknown")
-        cat_counts[cat] = cat_counts.get(cat, 0) + 1
-    
-    html = f"""<!DOCTYPE html><html><head><meta charset="UTF-8"><title>LLM-DFIR Triage Report</title>
-<style>
-*{{margin:0;padding:0;box-sizing:border-box;font-family:'SF Mono',Consolas,monospace}}
-body{{background:#0a0a0f;color:#e0e0f0;padding:20px;font-size:13px}}
-.h{{text-align:center;padding:30px;border-bottom:2px solid #1e1e32;margin-bottom:20px}}
-.h h1{{font-size:1.8rem;color:#00ff88}}
-.meta{{color:#7080a0;font-size:.7rem;margin-top:8px}}
-.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:20px}}
-.s{{background:#0d0d14;border:1px solid #1e1e32;border-radius:8px;padding:14px;text-align:center}}
-.sv{{font-size:1.6rem;font-weight:900;color:#00ff88}}
-.sl{{font-size:.55rem;color:#7080a0;text-transform:uppercase;margin-top:4px;letter-spacing:.5px}}
-.section{{background:#0d0d14;border:1px solid #1e1e32;border-radius:10px;padding:18px;margin-bottom:14px}}
-.title{{color:#00d4ff;font-size:.9rem;margin-bottom:12px;font-weight:700}}
-.entry{{padding:8px;border-left:3px solid #1e1e32;margin-bottom:4px;background:#000;border-radius:4px;font-size:.65rem}}
-.entry.crit{{border-left-color:#ff3366}}
-.entry.high{{border-left-color:#ffaa00}}
-.path{{color:#7080a0;word-break:break-all}}
-.tool{{color:#00ff88;font-weight:700}}
-.ts{{color:#aa66ff;font-size:.6rem}}
-.ioc{{color:#ff3366;font-weight:700}}
-table{{width:100%;border-collapse:collapse;font-size:.65rem}}
-th,td{{text-align:left;padding:8px;border-bottom:1px solid #1e1e32}}
-th{{color:#00d4ff;font-size:.6rem;text-transform:uppercase}}
-</style></head><body>
-<div class="h">
-<h1>🔍 LLM-DFIR Triage Report</h1>
-<div class="meta">Generated: {datetime.now().isoformat()}<br>Host: {platform.node()} · User: {getpass.getuser()} · OS: {os_type}</div>
-</div>
-<div class="stats">
-<div class="s"><div class="sv">{len(inventory)}</div><div class="sl">Artifacts Found</div></div>
-<div class="s"><div class="sv">{len(timeline)}</div><div class="sl">Timeline Events</div></div>
-<div class="s"><div class="sv">{len(iocs)}</div><div class="sl">IOCs Detected</div></div>
-<div class="s"><div class="sv">{len(cat_counts)}</div><div class="sl">Categories</div></div>
-</div>
-<div class="section">
-<div class="title">📊 Artifacts by Category</div>
-<table><thead><tr><th>Category</th><th>Count</th></tr></thead><tbody>
-{''.join(f'<tr><td>{c}</td><td>{n}</td></tr>' for c,n in sorted(cat_counts.items(), key=lambda x:-x[1]))}
-</tbody></table>
-</div>
-<div class="section">
-<div class="title">⚠️ Indicators of Compromise ({len(iocs)})</div>
-{''.join(f'<div class="entry crit"><span class="tool">{i["tool"]}</span> · <span class="path">{i["path"]}</span><br>'+'<br>'.join(f'<span class="ioc">[!]</span> {f["type"]} ({f["count"]}x)' for cat in i["findings"].values() for f in cat)+'</div>' for i in iocs[:50]) or '<div style="color:#7080a0;font-size:.7rem">No IOCs detected.</div>'}
-</div>
-<div class="section">
-<div class="title">🕒 Recent Timeline (50 most recent)</div>
-{''.join(f'<div class="entry"><span class="ts">{e["timestamp"]}</span> · <span class="tool">{e["tool"]}</span><br><span class="path">{e["path"]}</span></div>' for e in timeline[:50])}
-</div>
+        counts[cat] = counts.get(cat, 0) + 1
+    def rows(items):
+        return "".join("<tr>" + "".join(f'<td class="{c}">{escape(str(v))}</td>' for c, v in item) + "</tr>" for item in items)
+    by_cat = rows([("", c), ("", n)] for c, n in sorted(counts.items(), key=lambda x: -x[1]))
+    found = rows([("alert", f["type"]), ("", f["count"]), ("", i["tool"]), ("path", i["path"])]
+                 for i in iocs for kind in i["findings"].values() if isinstance(kind, list) for f in kind)
+    recent = rows([("when", e["timestamp"][:19].replace("T", " ")), ("", e["tool"]), ("path", e["path"])] for e in timeline[:50])
+    when = datetime.now().strftime("%Y-%m-%d %H:%M")
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>LLM-DFIR triage of {escape(platform.node())}</title><style>{REPORT_CSS}</style></head>
+<body>
+<header><div class="wrap"><h1>Triage report</h1><p>{escape(platform.node())}, user {escape(getpass.getuser())}, {escape(os_type)}, {when}</p></div></header>
+<main class="wrap">
+<dl class="sum"><div><dt>Files found</dt><dd>{len(inventory)}</dd></div><div><dt>Files with a finding</dt><dd>{len(iocs)}</dd></div><div><dt>Categories</dt><dd>{len(counts)}</dd></div></dl>
+<section><h2>Findings</h2>{f'<table><thead><tr><th>What was found</th><th>Times</th><th>Tool</th><th>File</th></tr></thead><tbody>{found}</tbody></table>' if found else '<p>Nothing found in the files that were searched.</p>'}</section>
+<section><h2>The 50 most recent changes</h2><table><thead><tr><th>Changed</th><th>Tool</th><th>File</th></tr></thead><tbody>{recent}</tbody></table></section>
+<section><h2>Files by category</h2><table><thead><tr><th>Category</th><th>Files</th></tr></thead><tbody>{by_cat}</tbody></table></section>
+</main>
+<footer class="wrap"><p>LLM-DFIR {VERSION}. A finding is a reason to look, not a conclusion. The full list is in evidence_inventory.csv.</p></footer>
 </body></html>"""
-    
-    with open(f"{output_dir}/report.html", "w") as f:
-        f.write(html)
+    with open(f"{output_dir}/report.html", "w", encoding="utf-8") as f:
+        f.write(page)
 
 # ═══ MAIN ═══
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="LLM-DFIR Triage Tool")
+    parser = argparse.ArgumentParser(description="Finds the files that tools built on language models leave on this machine")
     parser.add_argument("--output", default=f"./triage_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-                       help="Output directory")
-    parser.add_argument("--no-content", action="store_true", help="Skip content scanning (faster)")
-    parser.add_argument("--list-artifacts", action="store_true", help="List all artifact categories and exit")
+                       help="Folder for the four output files")
+    parser.add_argument("--no-content", action="store_true", help="Do not search the contents, only list and hash the files")
+    parser.add_argument("--list-artifacts", action="store_true", help="List the 15 places it looks in, and stop")
     args = parser.parse_args()
     
     print(BANNER)
     
     if args.list_artifacts:
-        print(f"[+] LLM-DFIR Triage tracks {len(ARTIFACT_LOCATIONS)} artifact types:\n")
+        print(f"[+] It looks in {len(ARTIFACT_LOCATIONS)} places:")
         cats = {}
         for aid, a in ARTIFACT_LOCATIONS.items():
             cats.setdefault(a["category"], []).append((aid, a["tool"]))
         for cat in sorted(cats):
             print(f"\n  {cat}:")
             for aid, tool in cats[cat]:
-                print(f"    • {tool} ({aid})")
+                print(f"    {tool} ({aid})")
         sys.exit(0)
     
     try:
         results = collect_artifacts(args.output, scan_content=not args.no_content)
-        print(f"\n[+] Triage complete. {len(results['inventory'])} artifacts collected.")
+        print(f"\n[+] Done. {len(results['inventory'])} files listed.")
         print(f"[+] Open {args.output}/report.html in a browser to review.")
     except KeyboardInterrupt:
         print("\n[!] Interrupted by user")
