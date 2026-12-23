@@ -12,7 +12,7 @@ Code that a model suggested can bring in something nobody checked.
 |---|---|
 | A new package that few people use | `package.json`, `requirements.txt`, `pyproject.toml` |
 | A name that resembles a known package | The dependency tree |
-| A new MCP server that is run from a package | `claude_desktop_config.json` |
+| A new MCP server that is run from a package | The settings of the MCP client |
 | Connections from the build machine to a new address | Build logs |
 | Code that hides what it does | Static analysis |
 
@@ -40,7 +40,7 @@ npm view PACKAGE time.created maintainers repository.url
 ### 3. Check the source of each MCP server
 
 ```bash
-jq '.mcpServers' ~/Library/Application\ Support/Claude/claude_desktop_config.json
+jq '.mcpServers' ~/Library/Application\ Support/*/*_desktop_config.json
 npm view PACKAGE maintainers repository.url
 ```
 

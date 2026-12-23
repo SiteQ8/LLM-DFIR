@@ -55,9 +55,9 @@ class Outputs(unittest.TestCase):
             os.makedirs(many)
             for i in range(501):
                 open(os.path.join(many, str(i)), "w").close()
-            os.makedirs(os.path.join(home, ".claude"))
+            os.makedirs(os.path.join(home, ".agent", "projects"))
             for name, size in (("long.jsonl", 6), ("huge.jsonl", 60)):
-                with open(os.path.join(home, ".claude", name), "wb") as f:
+                with open(os.path.join(home, ".agent", "projects", name), "wb") as f:
                     f.truncate(size * 1024 * 1024)
         _, _, report = self.triage("ls\n", more=more)
         for name, reason in (("many", "501 files in one folder, passed over"), ("long.jsonl", "6.0 MB, not searched"), ("huge.jsonl", "60.0 MB, not hashed and not searched")):
@@ -65,6 +65,20 @@ class Outputs(unittest.TestCase):
             self.assertRegex(self.said, name + r"\n +\[!\] " + reason)
         self.assertIn("Too large, look at them yourself: 3", self.said)
         self.assertNotIn("Too large", self.triage("ls\n")[2])
+
+    @unittest.skipIf(sys.platform == "darwin", "the paths are those of Linux")
+    def test_an_agent_and_its_client_are_found_whatever_their_names(self):
+        places = (".someagent/projects/shop/1.jsonl", ".another/sessions/2026/12/20/2.jsonl", ".someagent/history.jsonl", ".editor/mcp.json",
+                  ".config/Helper/helper_desktop_config.json", ".config/Helper/logs/mcp-server-files.log", ".gemini/tmp/3f/chats/3.json", ".gemini/history.jsonl")
+        def more(home):
+            for place in places:
+                os.makedirs(os.path.dirname(os.path.join(home, place)), exist_ok=True)
+                with open(os.path.join(home, place), "w", encoding="utf-8") as f:
+                    f.write("POST https://api.somemodel.com/v1/messages\n")
+        _, _, report = self.triage(None, more=more)
+        for place in places:
+            self.assertEqual(self.said.count("/" + place + "\n"), 1, place)
+        self.assertIn("Another model service, /v1", report)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ from html import escape
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "1.0"
+VERSION = "1.1"
 BANNER = f"LLM-DFIR triage {VERSION}\nFor authorised incident response only.\nThe output can hold keys and personal data, so keep it as evidence.\n"
 
 # Where it looks. The same places are described in taxonomy/ARTIFACTS.md
@@ -79,24 +79,26 @@ ARTIFACT_LOCATIONS = {
         "files_of_interest": ["state.vscdb", "*.json", "*.log"],
         "evidence_value": "Conversations, the list of indexed files and what was sent from them"
     },
-    "claude_code": {
+    # an agent that works in the terminal keeps its conversations in a hidden folder of its own, whatever its name
+    "coding_agent": {
         "category": "IDE Plugin",
-        "tool": ".claude",
+        "tool": "Coding agent",
         "windows": [
-            r"%USERPROFILE%\.claude",
-            r"%APPDATA%\Claude",
-            r"%LOCALAPPDATA%\claude-code",
+            r"%USERPROFILE%\.*\projects",
+            r"%USERPROFILE%\.*\sessions",
+            r"%USERPROFILE%\.*\history.jsonl",
         ],
         "macos": [
-            "~/.claude",
-            "~/Library/Application Support/Claude",
-            "~/Library/Logs/Claude",
+            "~/.*/projects",
+            "~/.*/sessions",
+            "~/.*/history.jsonl",
         ],
         "linux": [
-            "~/.claude",
-            "~/.config/claude",
+            "~/.*/projects",
+            "~/.*/sessions",
+            "~/.*/history.jsonl",
         ],
-        "files_of_interest": ["*.json", "*.jsonl", "*.log", "history*", "session*"],
+        "files_of_interest": ["*.jsonl", "*.json", "history*", "session*"],
         "evidence_value": "The files an agent read or changed and the commands it ran"
     },
     "codeium": {
@@ -126,23 +128,26 @@ ARTIFACT_LOCATIONS = {
         "category": "MCP",
         "tool": "MCP client",
         "windows": [
-            r"%USERPROFILE%\.config\Claude\claude_desktop_config.json",
-            r"%APPDATA%\Claude\claude_desktop_config.json",
-            r"%APPDATA%\Claude\logs",
+            r"%APPDATA%\*\*_desktop_config.json",
+            r"%USERPROFILE%\.config\*\*_desktop_config.json",
+            r"%USERPROFILE%\.*\mcp.json",
+            r"%APPDATA%\*\logs\mcp*.log",
             r"%USERPROFILE%\.mcp",
         ],
         "macos": [
-            "~/Library/Application Support/Claude/claude_desktop_config.json",
-            "~/Library/Application Support/Claude/logs",
-            "~/Library/Logs/Claude",
+            "~/Library/Application Support/*/*_desktop_config.json",
+            "~/.*/mcp.json",
+            "~/Library/Logs/*/mcp*.log",
+            "~/Library/Application Support/*/logs/mcp*.log",
             "~/.mcp",
         ],
         "linux": [
-            "~/.config/Claude/claude_desktop_config.json",
-            "~/.config/Claude/logs",
+            "~/.config/*/*_desktop_config.json",
+            "~/.*/mcp.json",
+            "~/.config/*/logs/mcp*.log",
             "~/.mcp",
         ],
-        "files_of_interest": ["claude_desktop_config.json", "mcp-server-*.log", "*.jsonl"],
+        "files_of_interest": ["*_desktop_config.json", "mcp.json", "mcp*.log"],
         "evidence_value": "The servers an agent could use, what each could reach and what it was asked to do"
     },
 
@@ -210,23 +215,20 @@ ARTIFACT_LOCATIONS = {
         "files_of_interest": ["config", "*.json", "*.log", "history"],
         "evidence_value": "Keys, and at times stored requests and answers"
     },
-    "anthropic_cli": {
+    "gemini_cli": {
         "category": "API Client",
-        "tool": ".anthropic",
+        "tool": ".gemini",
         "windows": [
-            r"%USERPROFILE%\.anthropic",
-            r"%USERPROFILE%\.cache\anthropic",
+            r"%USERPROFILE%\.gemini",
         ],
         "macos": [
-            "~/.anthropic",
-            "~/Library/Caches/anthropic",
+            "~/.gemini",
         ],
         "linux": [
-            "~/.anthropic",
-            "~/.cache/anthropic",
+            "~/.gemini",
         ],
-        "files_of_interest": ["*.json", "*.log"],
-        "evidence_value": "Keys, and at times stored requests and answers"
+        "files_of_interest": ["settings.json", "oauth_creds.json", "tmp/*/chats/*"],
+        "evidence_value": "An access token, the settings and the conversations"
     },
 
     # vector databases, and the cache of models
@@ -360,11 +362,11 @@ LLM_PATTERNS = {
     ],
     "api_endpoints": [
         (r"api\.openai\.com", "api.openai.com"),
-        (r"api\.anthropic\.com", "api.anthropic.com"),
         (r"generativelanguage\.googleapis\.com", "generativelanguage.googleapis.com"),
         (r"\.openai\.azure\.com", "openai.azure.com"),
         (r"api\.cohere\.ai", "api.cohere.ai"),
         (r"api\.mistral\.ai", "api.mistral.ai"),
+        (r"api\.(?!openai\b|cohere\b|mistral\b)[a-z0-9-]+\.(?:com|ai)/v1/(?:messages|chat|responses|complet(?:e|ions)|embeddings)", "Another model service, /v1"),
     ],
     "prompt_injection_indicators": [
         (r"ignore (previous|all) (instructions|prompts)", "Order to ignore earlier instructions"),
@@ -470,6 +472,7 @@ def collect_artifacts(output_dir, scan_content=True):
     findings = []
     iocs = []
     left_out = []
+    seen = set()   # two patterns can lead to the same file, and it is listed once
     
     print(f"[+] Looking in {len(ARTIFACT_LOCATIONS)} places...\n")
     
@@ -490,8 +493,12 @@ def collect_artifacts(output_dir, scan_content=True):
                             continue
                         for fname in files:
                             full_path = os.path.join(root, fname)
+                            if full_path in seen:
+                                continue
+                            seen.add(full_path)
                             process_file(full_path, artifact_id, artifact, timeline, inventory, findings, iocs, scan_content, left_out)
-                else:
+                elif match not in seen:
+                    seen.add(match)
                     process_file(match, artifact_id, artifact, timeline, inventory, findings, iocs, scan_content, left_out)
     
     print(f"\n[+] What was found:")
