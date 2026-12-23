@@ -8,15 +8,13 @@ Work on a copy. An SQLite file is opened with `sqlite3 -readonly`, and a `.pkl` 
 
 MCP is the Model Context Protocol, by which a model is given the tools of a server.
 
-### The settings of the client
+### claude_desktop_config.json
 
 | System | Path |
 |---|---|
-| Windows | `%APPDATA%\*\*_desktop_config.json` |
-| macOS | `~/Library/Application Support/*/*_desktop_config.json` |
-| Linux | `~/.config/*/*_desktop_config.json` |
-
-A star stands for any name, because each client writes in a folder of its own. Editors write `mcp.json` in a hidden folder instead, as Cursor does in `~/.cursor/mcp.json`.
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Linux | `~/.config/Claude/claude_desktop_config.json` |
 
 **Collect it first.** It lists the servers an agent could use and what each one could reach:
 
@@ -47,9 +45,9 @@ Look twice at:
 
 | System | Path |
 |---|---|
-| Windows | `%APPDATA%\*\logs\mcp-server-*.log` |
-| macOS | `~/Library/Logs/*/mcp-server-*.log` |
-| Linux | `~/.config/*/logs/mcp-server-*.log` |
+| Windows | `%APPDATA%\Claude\logs\mcp-server-*.log` |
+| macOS | `~/Library/Logs/Claude/mcp-server-*.log` |
+| Linux | `~/.config/Claude/logs/mcp-server-*.log` |
 
 One log for each server, with the messages between it and the client. A line with `"method":"tools/call"` is one action the agent asked for:
 
@@ -59,16 +57,15 @@ grep -h '"method":"tools/call"' mcp-server-*.log | grep -o '"name":"[^"]*"' | so
 
 ## 2. Assistants in an editor
 
-### The folder of a coding agent
-
-An agent that works in the terminal keeps its conversations in a hidden folder of its own.
+### .claude
 
 | System | Path |
 |---|---|
-| Windows | `%USERPROFILE%\.*\projects`, `%USERPROFILE%\.*\sessions` and `%USERPROFILE%\.*\history.jsonl` |
-| macOS and Linux | `~/.*/projects`, `~/.*/sessions` and `~/.*/history.jsonl` |
+| Windows | `%USERPROFILE%\.claude`, `%APPDATA%\Claude` |
+| macOS | `~/.claude`, `~/Library/Application Support/Claude`, `~/Library/Logs/Claude` |
+| Linux | `~/.claude`, `~/.config/claude` |
 
-Codex writes them in `~/.codex/sessions`, in folders named after the date. Others write one folder for each project, and there `projects/*/*.jsonl` holds the conversations, one JSON object on each line. A part of type `tool_use` is something the agent did, so these files show in order what it read, what it changed and which commands it ran:
+`projects/*/*.jsonl` holds the conversations, one JSON object on each line. A part of type `tool_use` is something the agent did, so these files show in order what it read, what it changed and which commands it ran:
 
 ```bash
 jq -c '.message.content[]? | select(.type=="tool_use") | {name, input}' FILE.jsonl
@@ -129,9 +126,9 @@ Stored sessions of the chat sites the user visited, with parts of conversations 
 | Folder | Windows | macOS | Linux |
 |---|---|---|---|
 | `.openai` | `%USERPROFILE%\.openai`, `%USERPROFILE%\.cache\openai` | `~/.openai`, `~/Library/Caches/openai` | `~/.openai`, `~/.cache/openai` |
-| `.gemini` | `%USERPROFILE%\.gemini` | `~/.gemini` | `~/.gemini` |
+| `.anthropic` | `%USERPROFILE%\.anthropic`, `%USERPROFILE%\.cache\anthropic` | `~/.anthropic`, `~/Library/Caches/anthropic` | `~/.anthropic`, `~/.cache/anthropic` |
 
-Keys, and at times stored requests and answers. `.gemini` holds the conversations as well, in `tmp/*/chats`. The key itself is more often in an environment variable, in an `.env` file or in the shell history, so look there as well.
+Keys, and at times stored requests and answers. The key itself is more often in an environment variable, in an `.env` file or in the shell history, so look there as well.
 
 ## 5. Vector databases and model caches
 
@@ -181,13 +178,13 @@ A case often runs like this: a server from an unknown source is added to the set
 
 An ordinary endpoint or log product shows the connection, but not the messages of an MCP server, the body of a request to a model or the queries to a vector database. Start keeping these before an incident:
 
-1. Connections to `api.openai.com`, `*.openai.azure.com`, `generativelanguage.googleapis.com`, `api.mistral.ai`, `api.cohere.ai` and every other model service your staff use
+1. Connections to `api.openai.com`, `api.anthropic.com`, `*.openai.azure.com`, `generativelanguage.googleapis.com`, `api.mistral.ai` and `api.cohere.ai`
 2. Connections to model hosts such as `huggingface.co`, `replicate.com` and `together.ai`
 3. The same names in the DNS records
-4. Processes named `codex`, `cursor`, `gemini`, `ollama`, `copilot` or `windsurf`, and `node` when it runs an MCP server
+4. Processes named `claude`, `cursor`, `ollama`, `copilot` or `windsurf`, and `node` when it runs an MCP server
 5. Command lines with `--api-key`, `API_KEY=` or `@modelcontextprotocol`
-6. Changes to the settings of an MCP client
-7. New `.codex`, `.cursor`, `.codeium`, `.gemini` and `.ollama` folders
+6. Changes to `claude_desktop_config.json`
+7. New `.claude`, `.cursor`, `.codeium` and `.ollama` folders
 
 ## Further reading
 

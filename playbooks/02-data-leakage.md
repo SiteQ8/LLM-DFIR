@@ -6,7 +6,7 @@ A person sends to a model outside the organisation what should have stayed insid
 
 | Sign | Where to look |
 |---|---|
-| TLS connections to a model service, such as `api.openai.com` or `api.mistral.ai` | Firewall or proxy |
+| TLS connections to a model service, such as `api.openai.com` or `api.anthropic.com` | Firewall or proxy |
 | Large requests to it | Network records |
 | Keys or customer data in stored conversations | The browser profile |
 | Customer data in the storage of an editor | `state.vscdb` |

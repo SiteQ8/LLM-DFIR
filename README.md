@@ -49,22 +49,22 @@ An account in the workbench is only a name in that browser. Its password keeps t
 
 | Category | Folders and files |
 |---|---|
-| MCP | `*_desktop_config.json`, `mcp.json`, `mcp-server-*.log`, `~/.mcp` |
-| IDE Plugin | The folder of a coding agent, `github.copilot`, `Cursor`, `.codeium`, `Windsurf` |
+| MCP | `claude_desktop_config.json`, `mcp-server-*.log`, `~/.mcp` |
+| IDE Plugin | `.claude`, `github.copilot`, `Cursor`, `.codeium`, `Windsurf` |
 | Browser AI | Chrome and Firefox profiles |
-| API Client | `.openai`, `.gemini` |
+| API Client | `.openai`, `.anthropic` |
 | Vector DB | `.chroma`, `faiss` |
 | Model Cache | `huggingface` |
 | Agent Framework | `langchain` |
 | Local LLM | `.ollama` |
 | Shell History | bash, zsh, fish and PowerShell |
 
-A star stands for any name, so an agent or a client is found by the shape of what it leaves. MCP is the Model Context Protocol, by which a model is given the tools of a server. The full paths, and how to read what is in them, are in [taxonomy/ARTIFACTS.md](taxonomy/ARTIFACTS.md).
+MCP is the Model Context Protocol, by which a model is given the tools of a server. The full paths, and how to read what is in them, are in [taxonomy/ARTIFACTS.md](taxonomy/ARTIFACTS.md).
 
 ## What it looks for
 
 - **Keys**: `sk-`, `sk-proj-`, `sk-ant-`, `AIza`, `pcsk_` and `hf_`
-- **Model services**: the addresses of five of them, and the calls that the others share, such as `/v1/messages`
+- **Model services**: the addresses of six of them
 - **Prompt injection**: orders to ignore earlier instructions, chat markers, words of a jailbreak, scripts and shell commands
 - **Sensitive data**: private keys, words such as password and token, card numbers and US social security numbers
 
@@ -73,6 +73,7 @@ A star stands for any name, so an agent or a client is found by the shape of wha
 - It copies no file. Preserve the originals before you run it on a machine that matters, because reading a file can change its access time.
 - It covers the user who runs it, with the default profile of Chrome and every profile of Firefox.
 - Files of 50 MB and more are listed without a hash, files of 5 MB and more are not searched, and a folder with more than 500 files is passed over. The report names each of them.
+- On macOS and Windows two of its places share a folder, so some files are listed twice.
 - A browser profile is listed whole, not only what belongs to chat sites.
 - `iocs.json` holds the first 60 characters of each match, which can be a real key. Handle the results as evidence.
 - A finding is a reason to look, not a conclusion.

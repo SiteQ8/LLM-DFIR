@@ -139,15 +139,15 @@ python3 scripts/llm_triage.py --output ./evidence</code></pre><button type="butt
         <ul class="lines">
           <li>It lists the files, hashes those under 50 MB and searches those under 5 MB. It copies none of them, so preserve the originals first.</li>
           <li>It covers the user who runs it, with the default profile of Chrome and every profile of Firefox.</li>
-          <li>It passes over a folder that holds more than 500 files. Its report names whatever was too large for it.</li>
+          <li>It passes over a folder that holds more than 500 files. Its report names whatever was too large for it. On macOS and Windows two of its places share a folder, so some files are listed twice.</li>
           <li>The results hold the first 60 characters of each match, which can be a real key. Handle them as evidence.</li>
         </ul>
       </div>
       <div class="block"><h2>Four more commands, for macOS</h2>
         <ul class="lines">
-          <li><h3>Keep the settings of an MCP client and the folder of an agent</h3><div class="cmd"><pre tabindex="0" aria-label="Command"><code>cp ~/Library/Application\ Support/*/*_desktop_config.json /Volumes/EVIDENCE/
-cp -Rp ~/.codex /Volumes/EVIDENCE/</code></pre><button type="button" class="copy">Copy</button></div></li>
-          <li><h3>Count what an agent asked its servers to do</h3><div class="cmd"><pre tabindex="0" aria-label="Command"><code>grep -h '"method":"tools/call"' ~/Library/Logs/*/mcp-server-*.log | grep -o '"name":"[^"]*"' | sort | uniq -c</code></pre><button type="button" class="copy">Copy</button></div></li>
+          <li><h3>Keep the settings of an MCP client and the folder of an agent</h3><div class="cmd"><pre tabindex="0" aria-label="Command"><code>cp ~/Library/Application\ Support/Claude/claude_desktop_config.json /Volumes/EVIDENCE/
+cp -Rp ~/.claude /Volumes/EVIDENCE/</code></pre><button type="button" class="copy">Copy</button></div></li>
+          <li><h3>Count what an agent asked its servers to do</h3><div class="cmd"><pre tabindex="0" aria-label="Command"><code>grep -h '"method":"tools/call"' ~/Library/Logs/Claude/mcp-server-*.log | grep -o '"name":"[^"]*"' | sort | uniq -c</code></pre><button type="button" class="copy">Copy</button></div></li>
           <li><h3>Read the conversations kept by an editor</h3><div class="cmd"><pre tabindex="0" aria-label="Command"><code>for f in ~/Library/Application\ Support/Cursor/User/workspaceStorage/*/state.vscdb; do
   sqlite3 -readonly "$f" "SELECT key, substr(value,1,200) FROM ItemTable WHERE key LIKE '%composer%'"
 done</code></pre><button type="button" class="copy">Copy</button></div></li>

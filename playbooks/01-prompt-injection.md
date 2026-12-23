@@ -26,13 +26,11 @@ In the first quarter of an hour. The paths are those of macOS, and the [referenc
 mkdir -p ./evidence
 
 # the settings of the MCP client, which an attacker may have changed
-cp -p ~/Library/Application\ Support/*/*_desktop_config.json ./evidence/
-cp -p ~/.cursor/mcp.json ./evidence/
+cp -p ~/Library/Application\ Support/Claude/claude_desktop_config.json ./evidence/
 
-# the conversations of the agent, with the folder of yours in place of .codex, and the logs of its servers
-mkdir ./evidence/logs
-cp -Rp ~/.codex ./evidence/agent
-cp -p ~/Library/Logs/*/mcp*.log ./evidence/logs/
+# the conversations of the agent and the logs of its servers
+cp -Rp ~/.claude ./evidence/agent
+cp -Rp ~/Library/Logs/Claude ./evidence/logs
 
 python3 scripts/llm_triage.py --output ./evidence/triage
 ```
