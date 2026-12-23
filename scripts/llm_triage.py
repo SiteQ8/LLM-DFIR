@@ -602,13 +602,13 @@ def save_outputs(output_dir, timeline, inventory, iocs, os_type, searched=True, 
         print(f"    {output_dir}/{name}")
 
 REPORT_CSS = """
-:root{--paper:#f7f6fa;--card:#fdfdfe;--ink:#1b1530;--soft:#575070;--line:#d9d5e4;--indigo:#2a1e5c;--on:#f7f6fa;--alert:#a11d3f}
+:root{--paper:#ffffff;--ink:#1d1814;--soft:#5a5048;--line:#dcd7d0;--earth:#251f1a;--on:#f3efe9;--alert:#a8241b}
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 h1,h2,p,dl,dd{margin:0}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-header{background:var(--indigo);color:var(--on);padding:36px 0}
+header{background:var(--earth);color:var(--on);padding:36px 0}
 h1{font-size:30px;line-height:1.3;font-weight:600}
 header p{margin-top:8px;overflow-wrap:anywhere}
 .sum{display:flex;flex-wrap:wrap;gap:16px 56px;padding:28px 0;border-bottom:1px solid var(--line)}

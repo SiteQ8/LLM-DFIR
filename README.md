@@ -1,19 +1,14 @@
-<!-- logo -->
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/about/logo-dark.svg">
-    <img src="docs/about/logo.svg" height="84" alt="LLM-DFIR">
-  </picture>
-</p>
-<!-- /logo -->
+# <img src="docs/about/mark.svg" width="36" height="36" alt="" align="center"> LLM-DFIR
 
-# LLM-DFIR
+<!-- film -->
+![Ten seconds of LLM-DFIR on an invented laptop: it finds nine files and says what stands out in each, then two lines show what the agent did](docs/about/flow.gif)
 
-For the digital investigator. A triage script finds what language model tools leave on a machine, such as conversations, keys and logs, and a workbench in the browser sets it out as one case.
+What AI tools leave on a machine, their chats, keys and logs, gathered into one case.
 
-[![The workbench with its sample case: the files found, the critical findings and the latest changes](docs/about/shot-en.webp)](https://siteq8.github.io/LLM-DFIR/)
+**[Open it](https://siteq8.github.io/LLM-DFIR/)** | [How it works](https://siteq8.github.io/LLM-DFIR/about/) | [بالعربية](#بالعربية)
+<!-- /film -->
 
-Examine only a machine you own or have written permission to examine.
+It is made for the digital investigator and comes in two parts: a script to run on the machine, and a workbench in the browser to read what the script wrote. The laptop in the film is invented. Examine only a machine you own or have written permission to examine.
 
 ## Collect
 
@@ -41,6 +36,8 @@ It writes these files:
 ## Read
 
 Open the [workbench](https://siteq8.github.io/LLM-DFIR/), or `docs/index.html` from the clone, and bring the first three files to its Import view. Everything stays in your browser. It opens with a sample case about an invented developer.
+
+[![The workbench with its sample case: the files found, the critical findings and the latest changes](docs/about/shot-en.webp)](https://siteq8.github.io/LLM-DFIR/)
 
 - **The case**: files, indicators by severity, and a timeline by day. Several cases can be kept, and each can be exported.
 - **On the machine**: the command to run, a path to look up, a text to test against the same patterns.
@@ -92,41 +89,31 @@ MCP is the Model Context Protocol, by which a model is given the tools of a serv
 `python3 -m unittest discover tests` runs the script in home folders made up for the tests.
 
 <!-- about -->
-## The author and the book
+## In my textbook
 
-<a href="https://cyberingulf.3li.info/"><img src="docs/about/books-en.webp" width="360" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
+<a href="https://cyberingulf.3li.info/"><img src="docs/about/books-en.webp" width="280" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
 
-LLM-DFIR is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
+The incident response chapter of my textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/), takes these fifteen places from the tool. The files move with new releases, so I correct them here first. The book also works through three incidents that involve AI, and says what to log before one happens.
 
-Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). The files of language model tools move from one release to the next. The chapter on incident response takes their present places from the table in the tool. It adds:
-
-- Where an investigator looks for the traces of language models on Windows, macOS and Linux (chapter 19, Security Operations, Threat Intelligence and Incident Response)
-- What to record of language model activity before an incident happens (chapter 19, Security Operations, Threat Intelligence and Incident Response)
-- Three incidents that involve AI, each with its signs, its first steps and how to contain it (chapter 22, Emerging Technologies)
-
-The [About page](https://siteq8.github.io/LLM-DFIR/about/) shows where each of these lands in the book.
+LLM-DFIR is the work of [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait. [My other tools](https://github.3li.info/)
 
 <br clear="both">
 
 <div dir="rtl">
 
-## عن الأداة والكتاب
+## بالعربية
 
-<a href="https://gulfcyber.3li.info/"><img src="docs/about/books-ar.webp" width="360" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
+<!-- film-ar -->
+ماذا تركت أدوات الذكاء الاصطناعي على الجهاز؟ يجمع محادثاتها ومفاتيحها وسجلاتها في ملف قضية واحد.
 
-&rlm;LLM-DFIR أداة للمحقق الرقمي تجد ما تتركه أدوات النماذج اللغوية في الجهاز من محادثات ومفاتيح وسجلات، ثم ترتبه له في قضية واحدة.
+**[افتحها](https://siteq8.github.io/LLM-DFIR/)** | [شرحها](https://siteq8.github.io/LLM-DFIR/about/ar/)
+<!-- /film-ar -->
 
-الأداة من إعداد [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات يقود هندسة الأمن في إحدى كبرى المؤسسات المالية في الكويت، ويرأس لجانا لمخاطر الأمن السيبراني في القطاع المالي في الكويت والخليج العربي.
+<a href="https://gulfcyber.3li.info/"><img src="docs/about/books-ar.webp" width="280" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
 
-تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
+هذه المواضع الخمسة عشر في فصل الاستجابة للحوادث من كتابي [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/)، ولأن ملفات هذه الأدوات تنتقل مع كل إصدار أصححها هنا أولا ثم هناك، وفي الكتاب أيضا ثلاث حوادث دخل فيها الذكاء الاصطناعي، وما ينبغي أن تسجله قبل أن يقع مثلها.
 
-تنتقل ملفات أدوات النماذج اللغوية من مكان إلى آخر مع كل إصدار، ومن جدول الأماكن في الأداة يأخذ فصل التحقيق الرقمي مواضعها الحالية.
-
-- ما ينبغي تسجيله من نشاط النماذج اللغوية قبل وقوع الحادثة (الفصل 14، مراقبة الأمن والعمليات الأمنية)
-- أين يبحث المحقق عن آثار النماذج اللغوية في أنظمة ويندوز وmacOS ولينكس (الفصل 15، الاستجابة للحوادث والتحقيق الرقمي)
-- ثلاث حوادث في الذكاء الاصطناعي بعلاماتها وأولى خطواتها وطريقة احتوائها (الفصل 18، الذكاء الاصطناعي وأمن المعلومات)
-
-في [صفحة عن الأداة](https://siteq8.github.io/LLM-DFIR/about/ar/) موضع كل إضافة من فصول الكتاب.
+&rlm;LLM-DFIR من عمل [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات في الكويت، و[هذه بقية أدواتي](https://github.3li.info/ar/).
 
 <br clear="both">
 
